@@ -1066,6 +1066,85 @@ function S.OnForgeWeapon(recipeData, character)
 end
 
 -- ---------------------------------------------------------------------------
+-- Build 42.22.0-42.22.2 reload-speed guard (TIS bug report #102797)
+--
+-- Vanilla ISReloadWeaponAction.setReloadSpeed enters its fast-reload branch
+-- when wearing RELOAD_FAST_MAGAZINES webbing (e.g. Bag_ALICE_BeltSus / ChestRig),
+-- then calls `strap:getClothingItemName()` on lines 100/102 without checking
+-- `strap ~= nil` when ItemBodyLocation.AMMO_STRAP is empty. That aborts
+-- initVars() before self.ammoCount is set and spams `__sub not defined` in
+-- ISReloadWeaponAction:update() every tick for both ordinary and silver reloads.
+-- Delegate to vanilla whenever AMMO_STRAP is occupied or vanilla short-circuits
+-- before touching `strap`; otherwise compute the exact no-strap speed cleanly.
+-- ---------------------------------------------------------------------------
+local function hasFastTag(character, tag)
+    if not character or not tag then return false end
+    if type(character.hasEquippedTag) == "function" and character:hasEquippedTag(tag) then return true end
+    if type(character.hasWornTag) == "function" and character:hasWornTag(tag) then return true end
+    return false
+end
+
+local function computeNoStrapReloadSpeed(character, rack)
+    local speed = 0.8
+    local reloadingLevel = (Perks and Perks.Reloading and type(character.getPerkLevel) == "function")
+        and (character:getPerkLevel(Perks.Reloading) or 0) or 0
+    if rack then
+        speed = speed + (reloadingLevel * 0.04)
+    else
+        speed = speed + (reloadingLevel * 0.10)
+        local moodles = type(character.getMoodles) == "function" and character:getMoodles() or nil
+        local panicLevel = (moodles and MoodleType and MoodleType.PANIC and type(moodles.getMoodleLevel) == "function")
+            and (moodles:getMoodleLevel(MoodleType.PANIC) or 0) or 0
+        speed = speed - (panicLevel * 0.05)
+    end
+    local vehicle = type(character.getVehicle) == "function" and character:getVehicle() or nil
+    if vehicle and type(vehicle.getDriver) == "function" and vehicle:getDriver() == character then
+        speed = speed * 0.8
+    end
+    if type(character.setVariable) == "function" then
+        character:setVariable("ReloadSpeed", speed)
+    end
+end
+
+function S.installReloadSpeedGuard(reloadClass)
+    reloadClass = reloadClass or (_G and _G.ISReloadWeaponAction)
+    if type(reloadClass) ~= "table" or type(reloadClass.setReloadSpeed) ~= "function" then return false end
+    if reloadClass.WTAGarou_setReloadSpeed then return false end
+    local orig = reloadClass.setReloadSpeed
+    reloadClass.WTAGarou_setReloadSpeed = orig
+    reloadClass.setReloadSpeed = function(character, rack, ...)
+        local ammoStrapLoc = ItemBodyLocation and ItemBodyLocation.AMMO_STRAP or nil
+        if not character or not ammoStrapLoc or type(character.getWornItem) ~= "function" then
+            return orig(character, rack, ...)
+        end
+        if character:getWornItem(ammoStrapLoc) ~= nil then
+            return orig(character, rack, ...)
+        end
+        local gun = type(character.getPrimaryHandItem) == "function" and character:getPrimaryHandItem() or nil
+        if not gun then
+            return orig(character, rack, ...)
+        end
+        local ammoType = type(gun.getAmmoType) == "function" and gun:getAmmoType() or nil
+        local shell = (AmmoType and AmmoType.SHOTGUN_SHELLS ~= nil) and (ammoType == AmmoType.SHOTGUN_SHELLS) or false
+        local magazine = (not shell) and (type(gun.getMagazineType) == "function" and gun:getMagazineType() and true or false) or false
+        if magazine then
+            return orig(character, rack, ...)
+        end
+        if shell then
+            if hasFastTag(character, ItemTag and ItemTag.RELOAD_FAST_SHELLS) then
+                return orig(character, rack, ...)
+            end
+            return computeNoStrapReloadSpeed(character, rack)
+        end
+        if hasFastTag(character, ItemTag and ItemTag.RELOAD_FAST_BULLETS) then
+            return orig(character, rack, ...)
+        end
+        return computeNoStrapReloadSpeed(character, rack)
+    end
+    return true
+end
+
+-- ---------------------------------------------------------------------------
 -- Vanilla action wrappers (installed once the game has loaded them)
 -- ---------------------------------------------------------------------------
 local installed = false
@@ -1164,7 +1243,12 @@ function S.install(env)
 end
 
 if Events then
-    if Events.OnGameStart then Events.OnGameStart.Add(function() S.install(_G) end) end
+    if Events.OnGameStart then
+        Events.OnGameStart.Add(function()
+            S.install(_G)
+            S.installReloadSpeedGuard(_G and _G.ISReloadWeaponAction)
+        end)
+    end
     if Events.OnWeaponSwing then Events.OnWeaponSwing.Add(S.onSwing) end
     if Events.OnWeaponSwingHitPoint then Events.OnWeaponSwingHitPoint.Add(S.afterShot) end
 end

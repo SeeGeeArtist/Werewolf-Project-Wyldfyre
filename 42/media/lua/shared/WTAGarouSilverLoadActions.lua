@@ -28,6 +28,9 @@ require "TimedActions/ISLoadBulletsInMagazine"
 
 WTAGarou = WTAGarou or {}
 local S = WTAGarou.SilverAmmo
+if S and S.installReloadSpeedGuard then
+    S.installReloadSpeedGuard(ISReloadWeaponAction)
+end
 
 local function paws(character)
     return WTAGarou.Paws and WTAGarou.Paws.isPaws and WTAGarou.Paws.isPaws(character) == true

@@ -277,4 +277,157 @@ check(L.fillRadial({character=wolf},Menu(),sg8)==false,"paws: no slice")
 local frm={character=p8,playerNum=0,getWeapon=function() return sg8 end}
 check(ISFirearmRadialMenu.fillMenu(frm)=="orig" and frm.vanillaFilled==true,"wrapper calls vanilla fillMenu and survives a nil radial menu")
 
+-- ---------------------------------------------------------------- 42.22.2 ALICE webbing reload-speed guard
+check(ISReloadWeaponAction.WTAGarou_setReloadSpeed~=nil,"ISReloadWeaponAction.setReloadSpeed guarded at shared load time (SP, client and dedicated server)")
+check(S.installReloadSpeedGuard(ISReloadWeaponAction)==false,"installReloadSpeedGuard is idempotent")
+do
+    ItemBodyLocation={AMMO_STRAP="base:ammostrap"}
+    ItemTag={
+        RELOAD_FAST_MAGAZINES="base:reloadfastmagazines",
+        RELOAD_FAST_SHELLS="base:reloadfastshells",
+        RELOAD_FAST_BULLETS="base:reloadfastbullets",
+    }
+    local SHELL_ENUM={getItemKey=function() return "Base.ShotgunShells" end}
+    local BULLET_38_ENUM={getItemKey=function() return "Base.Bullets38" end}
+    local BULLET_9MM_ENUM={getItemKey=function() return "Base.Bullets9mm" end}
+    AmmoType={SHOTGUN_SHELLS=SHELL_ENUM}
+    MoodleType={PANIC="Panic"}
+
+    local origCalls=0
+    -- Verbatim reproduction of Build 42.22.0-42.22.2 ISReloadWeaponAction.setReloadSpeed
+    -- (TIS bug #102797: outer reloadFast includes RELOAD_FAST_MAGAZINES, lines 100/102 index nil strap).
+    local function vanilla4222SetReloadSpeed(character,rack)
+        origCalls=origCalls+1
+        local baseReloadSpeed=0.8
+        if rack then
+            baseReloadSpeed=baseReloadSpeed+(character:getPerkLevel(Perks.Reloading)*0.04)
+        else
+            baseReloadSpeed=baseReloadSpeed+(character:getPerkLevel(Perks.Reloading)*0.10)
+            baseReloadSpeed=baseReloadSpeed-(character:getMoodles():getMoodleLevel(MoodleType.PANIC)*0.05)
+        end
+        local gun=character:getPrimaryHandItem()
+        local strap=character:getWornItem(ItemBodyLocation.AMMO_STRAP)
+        local reloadFast=character:hasEquippedTag(ItemTag.RELOAD_FAST_SHELLS)
+            or character:hasEquippedTag(ItemTag.RELOAD_FAST_BULLETS)
+            or character:hasWornTag(ItemTag.RELOAD_FAST_MAGAZINES)
+            or character:hasEquippedTag(ItemTag.RELOAD_FAST_MAGAZINES)
+        local strapFound=false
+        if gun and (reloadFast or (strap and strap:getClothingItem())) then
+            local shell=false
+            local magazine=false
+            if gun:getAmmoType()==AmmoType.SHOTGUN_SHELLS then
+                shell=true
+            elseif gun:getMagazineType() then
+                magazine=true
+            end
+            if magazine and (character:hasEquippedTag(ItemTag.RELOAD_FAST_MAGAZINES) or character:hasWornTag(ItemTag.RELOAD_FAST_MAGAZINES)) then
+                strapFound=true
+            elseif shell and (character:hasEquippedTag(ItemTag.RELOAD_FAST_SHELLS) or character:hasWornTag(ItemTag.RELOAD_FAST_SHELLS) or strap:getClothingItemName()=="AmmoStrap_Shells") then
+                strapFound=true
+            elseif not shell and not magazine and (character:hasEquippedTag(ItemTag.RELOAD_FAST_BULLETS) or character:hasWornTag(ItemTag.RELOAD_FAST_BULLETS) or strap:getClothingItemName()=="AmmoStrap_Bullets") then
+                strapFound=true
+            end
+        end
+        if strapFound then baseReloadSpeed=baseReloadSpeed*1.15 end
+        if character:getVehicle() and character:getVehicle():getDriver()==character then
+            baseReloadSpeed=baseReloadSpeed*0.8
+        end
+        character:setVariable("ReloadSpeed",baseReloadSpeed)
+    end
+
+    local function FullPlayer(opts)
+        opts=opts or {}
+        local fp=Player()
+        fp.reloading=opts.reloading or 0
+        fp.panic=opts.panic or 0
+        fp.worn=opts.worn or {}
+        fp.wornTags=opts.wornTags or {}
+        fp.equippedTags=opts.equippedTags or {}
+        fp.vehicle=opts.vehicle
+        function fp:getPerkLevel(pk) return pk==Perks.Reloading and self.reloading or 0 end
+        function fp:getMoodles() local pl=self.panic return {getMoodleLevel=function(_,m) return m==MoodleType.PANIC and pl or 0 end} end
+        function fp:getWornItem(loc) return self.worn[loc] end
+        function fp:hasWornTag(tag) return self.wornTags[tag]==true end
+        function fp:hasEquippedTag(tag) return self.equippedTags[tag]==true end
+        function fp:getVehicle() return self.vehicle end
+        return fp
+    end
+    local function EnumGun(fullType,ammoEnum,magType)
+        local g=Gun(fullType,{chamber=true,max=6})
+        g.magType=magType
+        function g:getAmmoType() return ammoEnum end
+        return g
+    end
+    local function near(a,b) return type(a)=="number" and math.abs(a-b)<1e-6 end
+
+    local aliceShotgun=EnumGun("Base.Shotgun",SHELL_ENUM,nil)
+    local aliceRevolver=EnumGun("Base.Revolver_Short",BULLET_38_ENUM,nil)
+    local alicePistol=EnumGun("Base.Pistol",BULLET_9MM_ENUM,"Base.9mmClip")
+
+    -- Control: unguarded 42.22.2 crashes on both shotgun and revolver when wearing ALICE webbing without AMMO_STRAP.
+    local rawPlayer=FullPlayer({wornTags={[ItemTag.RELOAD_FAST_MAGAZINES]=true}})
+    rawPlayer.primary=aliceShotgun
+    check(pcall(vanilla4222SetReloadSpeed,rawPlayer,false)==false,"control: vanilla 42.22.2 crashes reloading shotgun with ALICE webbing and no bandolier")
+    rawPlayer.primary=aliceRevolver
+    check(pcall(vanilla4222SetReloadSpeed,rawPlayer,false)==false,"control: vanilla 42.22.2 crashes reloading revolver with ALICE webbing and no bandolier")
+
+    local ReloadMock={setReloadSpeed=vanilla4222SetReloadSpeed}
+    check(S.installReloadSpeedGuard(ReloadMock)==true,"guard wraps fresh reload class")
+    origCalls=0
+
+    -- Shotgun + ALICE webbing (no bandolier): no crash, exact ReloadSpeed math (skill, panic, driver, rack).
+    local pAlice=FullPlayer({reloading=3,panic=2,wornTags={[ItemTag.RELOAD_FAST_MAGAZINES]=true}})
+    pAlice.vehicle={getDriver=function() return pAlice end}
+    pAlice.primary=aliceShotgun
+    ReloadMock.setReloadSpeed(pAlice,false)
+    -- (0.8 + 0.30 - 0.10) * 0.8 = 0.80
+    check(origCalls==0 and near(pAlice.vars.ReloadSpeed,0.8),"ALICE webbing + shotgun reload: bypasses broken nil-strap path and sets exact speed")
+    ReloadMock.setReloadSpeed(pAlice,true)
+    -- (0.8 + 0.12) * 0.8 = 0.736
+    check(origCalls==0 and near(pAlice.vars.ReloadSpeed,0.736),"ALICE webbing + shotgun rack: panic ignored, driver penalty preserved")
+
+    -- Revolver + ALICE webbing (no bandolier): no crash, exact ReloadSpeed math.
+    pAlice.vehicle=nil
+    pAlice.primary=aliceRevolver
+    ReloadMock.setReloadSpeed(pAlice,false)
+    -- 0.8 + 0.30 - 0.10 = 1.0
+    check(origCalls==0 and near(pAlice.vars.ReloadSpeed,1.0),"ALICE webbing + revolver reload: bypasses broken nil-strap path and sets exact speed")
+
+    -- End-to-end ordinary reload start/initVars/update (lines 56, 119, 13 from console.txt):
+    pAlice.inv:add(aliceShotgun)
+    for _=1,2 do pAlice.inv:AddItem("Base.ShotgunShells") end
+    local ordAct={character=pAlice,gun=aliceShotgun,ammoCountStart=aliceShotgun:getCurrentAmmoCount()}
+    ReloadMock.setReloadSpeed(ordAct.character,false)
+    local itemKey=ordAct.gun:getAmmoType():getItemKey()
+    local cnt=math.min(ordAct.character:getInventory():getItemCountRecurse(itemKey),ordAct.gun:getMaxAmmo()-ordAct.gun:getCurrentAmmoCount())
+    ordAct.bullets=ordAct.character:getInventory():getSomeType(itemKey,cnt)
+    ordAct.ammoCount=cnt
+    local remaining=ordAct.ammoCount-(ordAct.gun:getCurrentAmmoCount()-ordAct.ammoCountStart)
+    check(remaining==2,"initVars completes so ISReloadWeaponAction:update subtraction succeeds")
+
+    -- Magazine firearm + ALICE webbing: delegates to vanilla and keeps +15% ALICE magazine bonus.
+    pAlice.primary=alicePistol
+    ReloadMock.setReloadSpeed(pAlice,false)
+    check(origCalls==1 and near(pAlice.vars.ReloadSpeed,1.15),"ALICE webbing + pistol: delegates to vanilla and keeps +15% magazine bonus")
+
+    -- Worn AMMO_STRAP bandolier: delegates to vanilla and keeps +15% shell/bullet bonus.
+    local shellStrap={getClothingItem=function() return true end,getClothingItemName=function() return "AmmoStrap_Shells" end}
+    pAlice.worn[ItemBodyLocation.AMMO_STRAP]=shellStrap
+    pAlice.primary=aliceShotgun
+    ReloadMock.setReloadSpeed(pAlice,false)
+    check(origCalls==2 and near(pAlice.vars.ReloadSpeed,1.15),"worn shell bandolier + shotgun: delegates to vanilla and keeps +15% bonus")
+
+    -- Matching fast-reload tag without AMMO_STRAP (short-circuits before strap:getClothingItemName()): delegates to vanilla.
+    pAlice.worn[ItemBodyLocation.AMMO_STRAP]=nil
+    pAlice.wornTags[ItemTag.RELOAD_FAST_SHELLS]=true
+    ReloadMock.setReloadSpeed(pAlice,false)
+    check(origCalls==3 and near(pAlice.vars.ReloadSpeed,1.15),"matching RELOAD_FAST_SHELLS tag without AMMO_STRAP: delegates to vanilla")
+
+    pAlice.wornTags={}
+    pAlice.equippedTags={[ItemTag.RELOAD_FAST_BULLETS]=true}
+    pAlice.primary=aliceRevolver
+    ReloadMock.setReloadSpeed(pAlice,false)
+    check(origCalls==4 and near(pAlice.vars.ReloadSpeed,1.15),"matching RELOAD_FAST_BULLETS tag without AMMO_STRAP: delegates to vanilla")
+end
+
 print("PASS: "..n.." silver load action (vanilla-reload derivative), menu and radial assertions; animation itself needs the game.")

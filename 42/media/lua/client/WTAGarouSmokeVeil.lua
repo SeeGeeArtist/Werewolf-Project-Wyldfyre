@@ -21,8 +21,11 @@
     body sweep (~1 s) while the player stands in a cloud, with cough=true
     on the cough cadence. touch() keeps the veil up; silence lets it fade.
 
-    The element wants no mouse events and sits behind the other UI, so
-    menus, the inventory and the Rage panel stay usable through it.
+    The element wants no mouse events, sits behind the other UI, and stays
+    hidden (setVisible(false)) whenever the veil is clear so UIElement:isMouseOver()
+    does not trip vanilla's isMouseOverUI() checks in ISMoveableCursor and
+    ISMoveableInfoWindow (which broke furniture rotation and hid the moveable
+    pickup info panel).
 ]]
 
 WTAGarou = WTAGarou or {}
@@ -57,8 +60,14 @@ end
 
 -- Server said: breathing silver dust right now.
 function V.touch(now)
-    V.lastTouch = now or nowSeconds()
+    local t = now or nowSeconds()
+    local wasShowing = V.shouldShow(t)
+    V.lastTouch = t
     V.target = V.MAX_ALPHA
+    if not wasShowing then
+        V.lastTick = t
+    end
+    if V.wake then V.wake() end
 end
 
 -- Pure step: advance alpha by dt seconds. Returns the new alpha.
@@ -79,6 +88,25 @@ function V.step(dt, now)
 end
 
 function V.active() return V.alpha > 0.005 end
+
+function V.shouldShow(now)
+    if V.active() then return true end
+    if V.lastTouch then
+        local t = now or nowSeconds()
+        if (t - V.lastTouch) <= V.HOLD then return true end
+    end
+    return false
+end
+
+function V.reset()
+    V.alpha = 0
+    V.target = 0
+    V.lastTouch = nil
+    V.lastTick = nil
+    if V.element and V.element.setVisible then
+        pcall(function() V.element:setVisible(false) end)
+    end
+end
 
 function V.vignetteTexture()
     if V.texture or V.textureTried then return V.texture end
@@ -120,7 +148,8 @@ function V.paint(ui, w, h, alpha)
 end
 
 -- UI element -------------------------------------------------------------
-if ISUIElement then
+function V.installUI()
+    if not ISUIElement then return end
     local Veil = ISUIElement:derive("WTAGarouSmokeVeil")
     V.Veil = Veil
 
@@ -141,6 +170,12 @@ if ISUIElement then
         local dt = V.lastTick and (now - V.lastTick) or 0
         V.lastTick = now
         V.step(dt, now)
+        if not V.shouldShow(now) then
+            V.alpha = 0
+            V.lastTick = nil
+            self:setVisible(false)
+            return
+        end
         if not V.active() then return end
         pcall(function()
             local w, h = getCore():getScreenWidth(), getCore():getScreenHeight()
@@ -164,13 +199,32 @@ if ISUIElement then
             el:initialise()
             el:addToUIManager()
             el:backMost()
+            el:setVisible(V.shouldShow())
             V.element = el
         end)
         if not ok then print("[WTAGarou][SmokeVeil] element failed: " .. tostring(err)) end
         return V.element
     end
 
-    if Events and Events.OnGameStart then
-        Events.OnGameStart.Add(function() V.ensure() end)
+    function V.wake()
+        local el = V.ensure()
+        if el and el.setVisible then
+            pcall(function()
+                el:setVisible(true)
+                el:backMost()
+            end)
+        end
     end
+
+    if Events and Events.OnGameStart then
+        Events.OnGameStart.Add(function()
+            V.element = nil
+            V.reset()
+            V.ensure()
+        end)
+    end
+end
+
+if ISUIElement then
+    V.installUI()
 end

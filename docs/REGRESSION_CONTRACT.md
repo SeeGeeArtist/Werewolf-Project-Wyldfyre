@@ -1,5 +1,44 @@
 # Shifting and HUD regression contract
 
+## ALICE webbing & non-magazine reload guard: 0.5.3
+
+- Observed in Build 42.22.2 (`console.txt` after `/garou firearmkit`): reloading a
+  shotgun with ordinary shells while wearing `Base.Bag_ALICE_BeltSus` (without an
+  `AMMO_STRAP` bandolier) threw `attempted index: getClothingItemName of non-table:
+  null` at `ISReloadWeaponAction.lua:100` (`setReloadSpeed`), aborting `initVars()`
+  before `self.ammoCount` was set and repeating `__sub not defined for operands in
+  update` at `ISReloadWeaponAction.lua:13` every frame.
+- Cause: vanilla Build 42.22 regression (TIS forum bug #102797), not silver-round
+  bookkeeping. Build 42.22 added `RELOAD_FAST_MAGAZINES` to the outer `reloadFast`
+  gate in `ISReloadWeaponAction.setReloadSpeed`, entering the branch when `strap`
+  (`character:getWornItem(ItemBodyLocation.AMMO_STRAP)`) is `nil` and indexing
+  `strap:getClothingItemName()` on lines 100/102 for shotguns and non-magazine
+  bullet firearms. Also affects `WTAGarouLoadSilverAction:initVars()` and other
+  timed actions that call `ISReloadWeaponAction.setReloadSpeed`.
+- Rule: `WTAGarou.SilverAmmo.installReloadSpeedGuard` wraps
+  `ISReloadWeaponAction.setReloadSpeed` at shared load time (via
+  `WTAGarouSilverLoadActions.lua` for SP, client, and dedicated server) and on
+  `OnGameStart`. It delegates to vanilla whenever `AMMO_STRAP` is occupied, no gun
+  is in primary hand, the gun is magazine-fed (preserving ALICE webbing's +15%
+  magazine bonus), or the matching `RELOAD_FAST_SHELLS` / `RELOAD_FAST_BULLETS` tag
+  short-circuits before `strap:getClothingItemName()`; otherwise it computes the
+  no-strap `ReloadSpeed` cleanly without Kahlua `pcall` stack traces. Covered by
+  `silver_load_actions_test`. Confirmed in game (November 19).
+
+## Smoke veil & furniture UI: 0.5.3
+
+- Reported on Workshop and reproduced in singleplayer on mouse and keyboard:
+  `ISMoveableInfoWindow` (the furniture pick-up info window) never rendered and
+  furniture rotation (`ISMoveableCursor` in `"rotate"` mode) failed silently.
+- Cause: `WTAGarouSmokeVeil` registered a permanent full-screen `ISUIElement`
+  with `visible = true` even when `alpha == 0`. `UIElement.isMouseOver()`
+  checks `isVisible()` and screen bounds while ignoring `consumeMouseEvents`,
+  forcing vanilla `isMouseOverUI()` to return `true` across the entire screen.
+- Rule: `WTAGarouSmokeVeil`'s UI element must start hidden (`setVisible(false)`),
+  become visible only on `V.touch()` when a player inhales silver smoke, and
+  call `setVisible(false)` once `V.shouldShow()` clears after fade-out.
+  Covered by `smoke_veil_test`. Confirmed in game (November 19).
+
 ## Human players: 0.5.2
 
 - Reported November 9 (hosted game): a human player's clothes fell off while

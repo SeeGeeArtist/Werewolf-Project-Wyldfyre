@@ -41,7 +41,7 @@ dofile(root .. "/42/media/lua/shared/WTAGarouResolve.lua")
 
 -- ---------------------------------------------------- tuning contract ----
 local S, R, T, M = WTAGarou.ShiftBuffer, WTAGarou.Resolve, WTAGarou.TransformTime, WTAGarou.MoonLight
-check(WTAGarou.VERSION == "0.5.2", "version 0.5.2")
+check(WTAGarou.VERSION == "0.5.3", "version 0.5.3")
 check(S.WIDTH == 6 and S.MAX_SECONDS == 6 and S.PER_RESOLVE_LEVEL == 1, "buffer: six wide, six seconds, +1 per Resolve")
 check(T.BASE == 6.0 and T.FAST == 1.0 and T.PLATEAU == 5 and T.FULL_AT == 20 and T.CRINOS == 1.0 and T.COOLDOWN == 3.0,
     "0.4.61 channel curve and the Crinos snap are untouched")
