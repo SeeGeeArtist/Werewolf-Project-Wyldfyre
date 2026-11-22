@@ -12,6 +12,7 @@ public final class DrawCharPatch {
         if (WolfRuntime.hideSubmodel(slot,renderData)) return true;
         saved = ScaleRuntime.begin(slot, renderData);
         WolfRuntime.applyTexture(renderData);
+        ShiftGoreRuntime.applyMeshTexture(renderData);
         return false;
     }
 

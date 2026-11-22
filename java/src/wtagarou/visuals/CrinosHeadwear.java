@@ -9,7 +9,7 @@ public final class CrinosHeadwear {
     private static volatile boolean reported, warned;
 
     public static boolean eligible(Object item,Object body) {
-        if(item==null || !CrinosCosmetics.ownsBody(body)) return false;
+        if(item==null || !CrinosCosmetics.headOnBody(body)) return false;
         try {
             // Native static clothing is mounted by attachBone. Skinned hoods
             // have no parentBoneName and must not shrink their torso geometry.
@@ -50,8 +50,9 @@ public final class CrinosHeadwear {
             float x=((Number)Reflect.call(pivot,"m30")).floatValue();
             float y=((Number)Reflect.call(pivot,"m31")).floatValue();
             float z=((Number)Reflect.call(pivot,"m32")).floatValue();
+            float scale=CrinosCosmetics.headScaleOnBody(body);
             Reflect.call(adjusted,"set",matrixInterface,original);
-            contract(adjusted,x,y,z);
+            contract(adjusted,x,y,z,scale);
             // The instanced shader copies this matrix before transformToParent.
             // Publish the corrected copy as well as the conventional draw path.
             Object properties=Reflect.get(data,"properties");
@@ -61,7 +62,7 @@ public final class CrinosHeadwear {
             Reflect.call(original,"set",matrixInterface,adjusted);
             if(!reported) {
                 reported=true;
-                System.out.println("[WTAGarou Java][CrinosHeadwear] rigid head clothing scaled 0.6 around Bip01_Head; native item scales unchanged");
+                System.out.println("[WTAGarou Java][CrinosHeadwear] rigid head clothing scaled "+scale+" around Bip01_Head; native item scales unchanged");
             }
         } catch(ReflectiveOperationException | RuntimeException e) {
             if(!warned) {
@@ -71,13 +72,18 @@ public final class CrinosHeadwear {
         }
     }
 
-    /** x' = pivot + 0.6*(x-pivot). Includes attachment translations, unlike
+    /** x' = pivot + scale*(x-pivot). Includes attachment translations, unlike
      * simply changing ModelInstance.scale. Input/output are native transposed. */
     public static void contract(Object matrix,float x,float y,float z)
             throws ReflectiveOperationException {
+        contract(matrix,x,y,z,SCALE);
+    }
+
+    public static void contract(Object matrix,float x,float y,float z,float scale)
+            throws ReflectiveOperationException {
         Reflect.call(matrix,"transpose");
-        Reflect.call(matrix,"scaleLocal",float.class,SCALE);
-        Reflect.call(matrix,"translateLocal",XYZ,(1-SCALE)*x,(1-SCALE)*y,(1-SCALE)*z);
+        Reflect.call(matrix,"scaleLocal",float.class,scale);
+        Reflect.call(matrix,"translateLocal",XYZ,(1-scale)*x,(1-scale)*y,(1-scale)*z);
         Reflect.call(matrix,"transpose");
     }
 }

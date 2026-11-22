@@ -563,7 +563,8 @@ check(java.shoutAnim[g] == false and WTAGarou.Voice.Crinos.shoutAnim == false, "
 
 g.md.WTAGarou.form = "Glabro"
 refresh(g, true)
-check(java.noise[g].f == 1.0 and java.noise[g].s == 1.0, "Glabro sounds like Homid")
+check(java.noise[g].f == 1.25 and java.noise[g].s == 1.0 and java.noise[g].wolf == false,
+    "0.5.4: Glabro steps 25% louder than Homid (human steps, worse than Hispo)")
 check(java.voice[g].a == "" and java.voice[g].b == "" and java.voice[g].ra == 30 and java.voice[g].rb == 6, "Glabro keeps the human shout")
 check(java.shoutAnim[g] == true, "Glabro shouts with the gesture again")
 

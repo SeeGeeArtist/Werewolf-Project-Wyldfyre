@@ -22,4 +22,8 @@ public class CharacterMask {
     public boolean isPartVisible(Part p) {
         return p==Part.Head ? head : p==Part.Dress ? dress : p==Part.Chest ? chest : !hiddenLegs.contains(p);
     }
+    public void copyFrom(CharacterMask rhs) {
+        head=rhs.head; chest=rhs.chest; dress=rhs.dress;
+        hiddenLegs.clear(); hiddenLegs.addAll(rhs.hiddenLegs);
+    }
 }

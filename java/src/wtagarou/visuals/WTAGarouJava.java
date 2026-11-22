@@ -22,6 +22,7 @@ public final class WTAGarouJava {
 
     public static void clear(Object character) {
         if (character != null) {
+            ShiftGoreRuntime.clear(character);
             CrinosCosmetics.clear(character);
             if (WolfRuntime.retainDyingWolf(character)) {
                 CombatRuntime.enable(character, false);
@@ -47,6 +48,7 @@ public final class WTAGarouJava {
     public static void endShiftAnimation() { ShiftNilGuard.end(); }
 
     public static void clearAll() {
+        ShiftGoreRuntime.clearAll();
         FurRuntime.clearAll();
         CrinosCosmetics.clearAll();
         WolfCoats.clearAll();
@@ -131,6 +133,11 @@ public final class WTAGarouJava {
                                                  String legs,String tail) {
         return CrinosCosmetics.set(character,enabled,body,head,legs,tail);
     }
+    /** 0.5.85: same, plus per-form wolf head / headwear pivot scale around Bip01_Head. */
+    public static String setCrinosCosmeticsScaled(Object character,boolean enabled,String body,String head,
+                                                  String legs,String tail,double headScale) {
+        return CrinosCosmetics.set(character,enabled,body,head,legs,tail,headScale);
+    }
     /** 0.4.67: warm the legs/tail meshes and this coat's part textures. */
     public static String preloadCrinosParts(String legs,String tail,boolean female) {
         return CrinosCosmetics.preloadParts(legs,tail,female);
@@ -143,6 +150,7 @@ public final class WTAGarouJava {
     public static String preloadForms(String body,String head,String wolfTexturePath) {
         String wolf=WolfRuntime.preload();
         String crinos=CrinosCosmetics.preload(body,head);
+        ShiftGoreRuntime.preload();
         if (wolfTexturePath!=null && !wolfTexturePath.isEmpty()) {
             try {
                 Class.forName("zombie.core.textures.Texture").getMethod("getSharedTexture",String.class)
@@ -151,6 +159,22 @@ public final class WTAGarouJava {
         }
         if ("failed".equals(wolf) || "failed".equals(crinos)) return "failed";
         return "ready".equals(wolf) && "ready".equals(crinos) ? "ready" : "pending";
+    }
+    /** 0.5.9: set shift metamorphosis gore erosion amount [0..1] (quantized to 0..12). */
+    public static boolean setShiftGore(Object character, double amount) {
+        return ShiftGoreRuntime.set(character, amount);
+    }
+    public static int shiftGoreStep(Object character) {
+        return ShiftGoreRuntime.stepFor(character);
+    }
+    /** 0.5.9: spawn physics blood droplets, floor puddles, and wall splats on shift completion. */
+    public static int spawnShiftBlood(Object character, double droplets, double minVel, double maxVel,
+                                      double floorBig, double floorSmall, double wallSplats,
+                                      double wallDist, double wallAlpha) {
+        return ShiftBloodRuntime.spawn(character,
+                (int) Math.round(droplets), minVel, maxVel,
+                (int) Math.round(floorBig), (int) Math.round(floorSmall),
+                (int) Math.round(wallSplats), (int) Math.round(wallDist), wallAlpha);
     }
     public static String debugCrinosAttack(Object character) {
         return CrinosAttackDiagnostics.describe(character);

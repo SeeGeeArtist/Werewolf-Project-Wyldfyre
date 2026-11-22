@@ -71,9 +71,9 @@ for _,female in ipairs({false,true}) do
         end
     end
 end
--- 0.4.67: Java with setCrinosCosmeticsParts gets legs for every Crinos and
--- the tail only when the character's flag is on; older Java keeps the
--- four-argument call.
+-- 0.4.67 / 0.5.7: Java with setCrinosCosmeticsParts gets digitigrade legs and
+-- tail by default for Crinos, respects crinosTail=false / crinosLegs=false,
+-- and mounts the wolf head without legs/tail in Glabro when glabroHead=true.
 local partCalls={}
 WTAGarouJava.setCrinosCosmeticsParts=function(pl,on,body,head,legs,tail)
     partCalls[#partCalls+1]={pl,on,body,head,legs,tail}; return "crinos"
@@ -83,19 +83,35 @@ local q={getModData=function() return md end,isFemale=function() return false en
 local beforeParts=#calls
 V.refreshCrinos(q,"Crinos","brown",true)
 check(#calls==beforeParts and #partCalls==1,"parts entry point preferred when present")
-check(partCalls[1][5]=="WTAGarou_CrinosBody_Brown" and partCalls[1][6]=="","legs always (body atlas texture), tail off by default")
-md.WTAGarou.crinosTail=true
+check(partCalls[1][5]=="WTAGarou_CrinosBody_Brown" and partCalls[1][6]=="WTAGarou_Wolf_Brown","legs and tail both default ON in 0.5.7")
+md.WTAGarou.crinosTail=false
 V.refreshCrinos(q,"Crinos","brown",false)
-check(#partCalls==2 and partCalls[2][6]=="WTAGarou_Wolf_Brown","tail flag flips the key and resends with the tail")
+check(#partCalls==2 and partCalls[2][5]=="WTAGarou_CrinosBody_Brown" and partCalls[2][6]=="","crinosTail=false drops the tail")
 V.refreshCrinos(q,"Crinos","brown",false)
 check(#partCalls==2,"no per-frame rebuild with parts either")
+md.WTAGarou.crinosTail=true
+md.WTAGarou.crinosLegs=false
+V.refreshCrinos(q,"Crinos","brown",false)
+check(#partCalls==3 and partCalls[3][5]=="" and partCalls[3][6]=="WTAGarou_Wolf_Brown","crinosLegs=false switches Berzerker to human legs while keeping tail")
+md.WTAGarou.crinosLegs=true
 V.refreshCrinos(q,"Crinos","new",false)
-check(partCalls[3][5]=="WTAGarou_CrinosBody_Timber" and partCalls[3][6]=="WTAGarou_Wolf_Timber","coats without part mappings fall back to Timber parts")
+check(partCalls[4][5]=="WTAGarou_CrinosBody_Timber" and partCalls[4][6]=="WTAGarou_Wolf_Timber","coats without part mappings fall back to Timber parts")
+-- Glabro wolf head toggle: off by default, enabled with ("", "") when glabroHead=true
+V.refreshCrinos(q,"Glabro","brown",false)
+check(partCalls[5][2]==false,"Glabro keeps human head by default")
+md.WTAGarou.glabroHead=true
+V.refreshCrinos(q,"Glabro","brown",false)
+check(partCalls[6][2]==true and partCalls[6][3]=="WTAGarou_CrinosBody_Brown" and partCalls[6][4]=="WTAGarou_Wolf_Brown"
+    and partCalls[6][5]=="" and partCalls[6][6]=="","Glabro wolf head enables head cosmetics with human legs and no tail")
 local legs,tail=V.coatParts("black",false)
 check(legs=="WTAGarou_CrinosBody_Black" and tail=="","coatParts: tail off is an empty string, never nil")
--- remote players take the tail from the synced snapshot row, not their mod data
+local humanLegs,tailOnly=V.coatParts("black",true,false)
+check(humanLegs=="" and tailOnly=="WTAGarou_Wolf_Black","coatParts: legsOn=false yields empty legs string")
+-- remote players take the tail, legs and Glabro head from the synced snapshot row, not their mod data
 local src=io.open(root.."/42/media/lua/client/WTAGarouVisual.lua"):read("*a")
 check(src:find("if remote then return WTAGarou.CrinosTailOn(remote.crinosTail) end",1,true),"remote tail is read from the snapshot state first")
+check(src:find("if remote then return WTAGarou.CrinosLegsOn(remote.crinosLegs) end",1,true),"remote legs are read from the snapshot state first")
+check(src:find("if remote then return WTAGarou.GlabroHeadOn(remote.glabroHead) end",1,true),"remote Glabro head is read from the snapshot state first")
 -- preload warms both parts (tail too, so a later toggle is instant)
 local prePart={}
 WTAGarouJava.preloadForms=function() return "ready" end
@@ -105,6 +121,40 @@ check(V.preload(fem,"black")=="ready" and #prePart==1 and prePart[1][1]=="WTAGar
     and prePart[1][2]=="WTAGarou_Wolf_Black" and prePart[1][3]==true,"preload warms legs and tail for the character's sex")
 WTAGarouJava.preloadCrinosParts=function() return "pending" end
 check(V.preload(fem,"white")=="pending","parts still loading keep the preload pending")
+-- 0.5.85: per-form wolfHeadScale + Human-head Glabro fur-overlay routing via setCrinosCosmeticsScaled
+local scaledCalls={}
+WTAGarouJava.setCrinosCosmeticsScaled=function(pl,en,b,h,l,t,hs)
+    scaledCalls[#scaledCalls+1]={pl,en,b,h,l,t,hs}
+    return en and "crinos" or "human"
+end
+local smd={WTAGarou={glabroHead=false}}
+local sp={getModData=function() return smd end,isFemale=function() return false end}
+V.refreshCrinos(sp,"Glabro","brown",true)
+check(#scaledCalls==1 and scaledCalls[1][2]==true and scaledCalls[1][3]=="WTAGarou_CrinosBody_Brown"
+    and scaledCalls[1][4]=="" and scaledCalls[1][5]=="" and scaledCalls[1][6]==""
+    and math.abs(scaledCalls[1][7]-0.62)<1e-6,
+    "0.5.85: Human-head Glabro enables fur overlay (head=='') with coat body and 0.62 scale")
+V.refreshCrinos(sp,"Glabro","brown",false)
+check(#scaledCalls==1,"Human-head Glabro fur overlay does not re-send every tick")
+smd.WTAGarou.glabroHead=true
+V.refreshCrinos(sp,"Glabro","brown",false)
+check(#scaledCalls==2 and scaledCalls[2][2]==true and scaledCalls[2][4]=="WTAGarou_Wolf_Brown"
+    and math.abs(scaledCalls[2][7]-0.62)<1e-6 and scaledCalls[2][5]=="" and scaledCalls[2][6]=="",
+    "0.5.85: Glabro wolf head forwards FormData.Glabro.wolfHeadScale (0.62) and wolf head texture")
+V.refreshCrinos(sp,"Glabro","brown",false)
+check(#scaledCalls==2,"same wolfHeadScale does not re-send every tick")
+WTAGarou.FormData.Glabro.wolfHeadScale=0.80
+V.refreshCrinos(sp,"Glabro","brown",false)
+check(#scaledCalls==3 and math.abs(scaledCalls[3][7]-0.80)<1e-6,
+    "0.5.85: editing FormData.Glabro.wolfHeadScale invalidates the cached key and pushes the new scale")
+WTAGarou.FormData.Glabro.wolfHeadScale=0.62
+V.refreshCrinos(sp,"Crinos","brown",false)
+check(#scaledCalls==4 and math.abs(scaledCalls[4][7]-0.60)<1e-6
+    and scaledCalls[4][4]=="WTAGarou_Wolf_Brown" and scaledCalls[4][5]=="WTAGarou_CrinosBody_Brown",
+    "0.5.85: Crinos forwards FormData.Crinos.wolfHeadScale (0.60) alongside wolf head, legs and tail")
+V.refreshCrinos(sp,"Homid","brown",false)
+check(#scaledCalls==5 and scaledCalls[5][2]==false,"0.5.85: reverting to Homid disables Glabro/Crinos cosmetics")
+WTAGarouJava.setCrinosCosmeticsScaled=nil
 WTAGarouJava.setCrinosCosmeticsParts=nil
 WTAGarouJava.preloadCrinosParts=nil
 WTAGarouJava.preloadForms=nil

@@ -31,10 +31,20 @@ WTAGarou.WolfCoats = {
         crinosBody="WTAGarou_CrinosBody_Black", crinosHead="WTAGarou_Wolf_Black",
         crinosLegs="WTAGarou_CrinosBody_Black", crinosTail="WTAGarou_Wolf_Black"},
 }
--- 0.4.67: the Crinos tail is a per-character choice (default: none, the
--- tail-less Crinos). Stored as data.crinosTail (true/nil) by the server in
--- multiplayer and mirrored in the VisualSnapshot rows.
+-- 0.4.67 / 0.5.7: non-locked per-character cosmetic toggles, stored by the
+-- server in modData and mirrored in VisualSnapshot rows:
+--   data.crinosTail : Berzerker tail (default ON; nil -> true, false -> false)
+--   data.crinosLegs : Berzerker digitigrade legs (default ON; nil -> true, false -> human legs)
+--   data.glabroHead : Near-Human wolf head (default OFF; true -> wolf head, false/nil -> human head)
 function WTAGarou.CrinosTailOn(value)
+    if value == nil then return true end
+    return value == true
+end
+function WTAGarou.CrinosLegsOn(value)
+    if value == nil then return true end
+    return value == true
+end
+function WTAGarou.GlabroHeadOn(value)
     return value == true
 end
 function WTAGarou.ValidWolfCoat(key)

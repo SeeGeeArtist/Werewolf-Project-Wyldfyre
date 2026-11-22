@@ -46,8 +46,22 @@ local function emit(player,reason,force)
     print("[WTAGarou][CrinosBurst] "..reason.."; local pushes="..count.."; network targets="..#ids)
     return true
 end
+-- 0.5.4: the completed shift is loud. Zombies within NOISE_RADIUS hear it,
+-- in single player and on the multiplayer server (never on an MP client).
+function B.shiftNoise(player)
+    if isClient() or not player or not addSound then return false end
+    local radius=tonumber((WTAGarou.CrinosShiftBurst or {}).NOISE_RADIUS) or 20
+    if not B.finite(radius) then radius=20 end
+    radius=math.max(0,math.min(90,math.floor(radius+0.5)))
+    if radius<=0 then return false end
+    local ok,err=pcall(addSound,player,player:getX(),player:getY(),player:getZ(),radius,radius)
+    if not ok then print("[WTAGarou][CrinosBurst] shift noise failed: "..tostring(err)); return false end
+    print("[WTAGarou][CrinosBurst] completed Crinos shift noise radius="..radius)
+    return true
+end
 function B.onCompleted(player,previous,target)
     if target~="Crinos" or previous=="Crinos" then return end
+    if player and not player:isDead() and WTAGarou.HasGarouTrait(player) then B.shiftNoise(player) end
     return emit(player,"completed Crinos shift")
 end
 local lastRoar=setmetatable({}, {__mode="k"})

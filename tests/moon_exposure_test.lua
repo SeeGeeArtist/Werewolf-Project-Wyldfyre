@@ -184,6 +184,26 @@ exposure(0, "unknown neighbour roof state cannot grant doorway exposure")
 neighbours[1].haveRoofFull = otherRoofCheck
 exposure(1, "roofed indoor tile can still see an opening onto unroofed outside")
 setFrame(inside, neighbours[1], nil)
+-- 0.5.7: seated in a vehicle on an unroofed outdoor tile still exposes the
+-- player to moonlight even when player:getSquare() is nil while driving.
+p.square = nil
+p.getVehicle = function(self) return self.vehicle end
+p.vehicle = { getSquare = function() return neighbours[1] end }
+exposure(1, "vehicle with getSquare() on unroofed road exposes seated player to moonlight")
+p.vehicle = { getCurrentSquare = function() return neighbours[1] end }
+exposure(1, "vehicle with getCurrentSquare() exposes seated player to moonlight")
+getCell = function()
+    return { getGridSquare = function(_, gx, gy, gz)
+        if gx == 10 and gy == 20 and gz == 0 then return neighbours[1] end
+        return nil
+    end }
+end
+p.vehicle = { getX = function() return 10.6 end, getY = function() return 20.4 end, getZ = function() return 0 end }
+exposure(1, "vehicle coordinate fallback via getCell():getGridSquare exposes seated player")
+p.vehicle = { getSquare = function() return inside end }
+exposure(0, "vehicle parked inside a closed roofed garage has zero sky access")
+p.vehicle = nil
+getCell = nil
 p.square = neighbours[1]
 WTAGarou.MoonLight.ENABLED = false
 exposure(0, "disabled moon reads zero")

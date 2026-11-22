@@ -23,17 +23,31 @@ public final class CrinosCosmetics {
     public static final String ANIM_PLAYER_CLASS="zombie.core.skinnedmodel.animation.AnimationPlayer";
     /** 0.4.90: own generated GLB meshes (tools/build_crinos_parts.py); the vanilla mask set applies. */
     public static final String MESH_EXT=".glb";
+    public static final float DEFAULT_HEAD_SCALE=.6f;
     private static final Map<Object,Profile> PROFILES=Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object,Mount> BODIES=Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object,SubPart> SUB_PARTS=Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<String> WARNED=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    public record SubPart(WeakReference<Object> character,boolean wolfAtlas) {}
     /** legs / tail: Body/ texture names (0.4.94: the coat's CrinosBody_* sheet for the legs,
-     *  the coat's Wolf_* sheet for the tail) or null. */
-    public record Profile(String body,String head,String legs,String tail) {
-        public Profile(String body,String head) { this(body,head,null,null); }
+     *  the coat's Wolf_* sheet for the tail) or null. head is null for Human-head Glabro
+     *  body-fur overlay. 0.5.85: headScale scales the static wolf head and rigid Bip01_Head
+     *  headwear around Bip01_Head together. */
+    public record Profile(String body,String head,String legs,String tail,float headScale) {
+        public Profile(String body,String head) { this(body,head,null,null,DEFAULT_HEAD_SCALE); }
+        public Profile(String body,String head,String legs,String tail) { this(body,head,legs,tail,DEFAULT_HEAD_SCALE); }
+        public boolean hasHead() { return head!=null; }
         public boolean hasLegs() { return legs!=null; }
         public boolean hasTail() { return tail!=null; }
     }
     private record Mount(WeakReference<Object> character,Profile profile) {}
+
+    public static float clampHeadScale(double scale) {
+        if (!Double.isFinite(scale) || scale<=0.0) return DEFAULT_HEAD_SCALE;
+        if (scale<0.2) return 0.2f;
+        if (scale>2.0) return 2.0f;
+        return (float)scale;
+    }
 
     public static boolean valid(String name,String kind) {
         if (name==null) return false;
@@ -66,34 +80,46 @@ public final class CrinosCosmetics {
         } catch (ReflectiveOperationException | RuntimeException e) { warn("preload",e); return "failed"; }
     }
     public static String set(Object chr,boolean enabled,String body,String head) {
-        return set(chr,enabled,body,head,null,null);
+        if (enabled && (head==null || head.isEmpty())) { if (chr!=null) clear(chr); return "failed"; }
+        return set(chr,enabled,body,head,null,null,DEFAULT_HEAD_SCALE);
     }
     /** 0.4.67: legs / tail are Body/ texture names or null/"" for none. The
      *  skinned meshes are warmed here (async) and the request stays
      *  "pending" until they and their coat textures are resident, so a
      *  shift never shows a half-built body. */
     public static String set(Object chr,boolean enabled,String body,String head,String legs,String tail) {
+        if (enabled && (head==null || head.isEmpty())) { if (chr!=null) clear(chr); return "failed"; }
+        return set(chr,enabled,body,head,legs,tail,DEFAULT_HEAD_SCALE);
+    }
+    /** 0.5.85: same, plus per-form wolf head / headwear pivot scale around Bip01_Head.
+     *  Passing "" for head activates the Human-head Glabro body-fur overlay over vanilla skin. */
+    public static String set(Object chr,boolean enabled,String body,String head,String legs,String tail,double headScale) {
         if (chr==null) return "failed";
         if (!enabled) { clear(chr); return "human"; }
+        boolean bodyOnlyHead="".equals(head);
+        if (bodyOnlyHead) head=null;
         if (legs!=null && legs.isEmpty()) legs=null;
         if (tail!=null && tail.isEmpty()) tail=null;
-        if (!valid(body,"Body") || !validHead(head)
+        if (!valid(body,"Body") || (!bodyOnlyHead && !validHead(head))
                 || (legs!=null && !valid(legs,"Legs")) || (tail!=null && !valid(tail,"Tail"))) { clear(chr); return "failed"; }
-        Profile want=new Profile(body,head,legs,tail);
+        Profile want=new Profile(body,head,legs,tail,clampHeadScale(headScale));
         if (want.equals(PROFILES.get(chr))) return "crinos";
         try {
-            Object manager=manager();
-            Object model=Reflect.call(manager,"getLoadedModel",String.class,MODEL);
-            if (model==null || !Boolean.TRUE.equals(Reflect.call(model,"isReady"))
-                    || !Boolean.TRUE.equals(Reflect.call(Reflect.get(model,"mesh"),"isReady"))
-                    || !textureReady(body) || !textureReady(head)) return "pending";
+            if (!textureReady(body)) return "pending";
+            if (want.hasHead()) {
+                Object manager=manager();
+                Object model=Reflect.call(manager,"getLoadedModel",String.class,MODEL);
+                if (model==null || !Boolean.TRUE.equals(Reflect.call(model,"isReady"))
+                        || !Boolean.TRUE.equals(Reflect.call(Reflect.get(model,"mesh"),"isReady"))
+                        || !textureReady(head)) return "pending";
+            }
             if (legs!=null && !skinnedReady(LEGS_MESH+MESH_EXT,"Body/"+legs)) return "pending";
             if (tail!=null && !skinnedReady(TAIL_MESH+MESH_EXT,"Body/"+tail)) return "pending";
             forgetCharacter(chr);
             PROFILES.put(chr,want);
             Reflect.call(chr,"resetModelNextFrame");
             refreshTextures(chr);
-            CrinosFaceVisuals.reportSaved(chr,true);
+            CrinosFaceVisuals.reportSaved(chr,want.hasHead());
             return "crinos";
         } catch (ReflectiveOperationException | RuntimeException e) {
             clear(chr); warn("activate",e); return "failed";
@@ -163,6 +189,22 @@ public final class CrinosCosmetics {
             BODIES.entrySet().removeIf(e -> e.getValue().character().get()==chr
                     || e.getValue().character().get()==null);
         }
+        synchronized(SUB_PARTS) {
+            SUB_PARTS.entrySet().removeIf(e -> e.getValue().character().get()==chr
+                    || e.getValue().character().get()==null);
+        }
+    }
+    public static SubPart subPart(Object instance) {
+        if (instance==null || SUB_PARTS.isEmpty()) return null;
+        SubPart sp=SUB_PARTS.get(instance);
+        if (sp==null) return null;
+        Object chr=sp.character().get();
+        return chr!=null && PROFILES.containsKey(chr) && !WolfRuntime.active(chr) ? sp : null;
+    }
+    public static Object bodyCharacter(Object body) {
+        if (body==null || BODIES.isEmpty()) return null;
+        Mount mount=BODIES.get(body);
+        return mount==null ? null : mount.character().get();
     }
     private static Profile bodyProfile(Object body) {
         if(body==null) return null;
@@ -176,8 +218,9 @@ public final class CrinosCosmetics {
         Object[] all;
         synchronized(PROFILES) { all=PROFILES.keySet().toArray(); }
         for(Object chr:all) clear(chr);
+        SUB_PARTS.clear();
     }
-    public static void forget(Object instance) { BODIES.remove(instance); }
+    public static void forget(Object instance) { BODIES.remove(instance); SUB_PARTS.remove(instance); }
     public static boolean active(Object chr) { return chr!=null && PROFILES.containsKey(chr); }
     /** 0.4.69: digitigrade legs requested for this character (mounted or not). */
     public static boolean legsActive(Object chr) {
@@ -185,6 +228,14 @@ public final class CrinosCosmetics {
         return p!=null && p.hasLegs() && !WolfRuntime.active(chr);
     }
     public static boolean ownsBody(Object body) { return bodyProfile(body)!=null; }
+    public static boolean headOnBody(Object body) {
+        Profile p=bodyProfile(body);
+        return p!=null && p.hasHead();
+    }
+    public static float headScaleOnBody(Object body) {
+        Profile p=bodyProfile(body);
+        return p!=null ? p.headScale() : DEFAULT_HEAD_SCALE;
+    }
     /** Executed before vanilla hair/clothes population, on a fresh native slot. */
     public static void addHead(Object chr,Object slot) {
         Profile profile=PROFILES.get(chr);
@@ -194,31 +245,40 @@ public final class CrinosCosmetics {
             if (body==null || ownsBody(body)) return;
             Object anim=Reflect.get(body,"animPlayer");
             if (anim==null) return;
-            int bone=((Number)Reflect.call(anim,"getSkinningBoneIndex",
-                    new Class<?>[]{String.class,int.class},"Bip01_Head",-1)).intValue();
-            if (bone<0) return; // no invisible human head if the mount cannot exist
-            String mount=attachmentName();
-            Object inst=Reflect.call(manager(),"addStaticForcedTex",
-                    new Class<?>[]{Class.forName("zombie.core.skinnedmodel.model.ModelInstance"),
-                            String.class,String.class,String.class,String.class},
-                    body,MODEL,mount,null,null);
-            if (inst==null) return;
-            // Reuse the preflighted mesh; do not start a second async model
-            // load merely to change coats. Texture belongs to this instance.
-            Object tex=textureWithFlags("media/textures/Body/"+profile.head()+".png");
-            Reflect.set(inst,"tex",tex);
-            Reflect.set(inst,"parentBoneName","Bip01_Head");
-            Reflect.set(inst,"parentBone",bone);
-            Reflect.set(inst,"character",chr);
-            Reflect.call(inst,"setOwner",Object.class,slot);
-            @SuppressWarnings("unchecked") List<Object> subs=(List<Object>)Reflect.get(slot,"sub");
-            subs.add(inst); // native addStaticForcedTex already added body.sub
+            if (profile.hasHead()) {
+                int bone=((Number)Reflect.call(anim,"getSkinningBoneIndex",
+                        new Class<?>[]{String.class,int.class},"Bip01_Head",-1)).intValue();
+                if (bone<0) return; // no invisible human head if the mount cannot exist
+                String mount=attachmentName();
+                Object inst=Reflect.call(manager(),"addStaticForcedTex",
+                        new Class<?>[]{Class.forName("zombie.core.skinnedmodel.model.ModelInstance"),
+                                String.class,String.class,String.class,String.class},
+                        body,MODEL,mount,null,null);
+                if (inst==null) return;
+                // Reuse the preflighted mesh; do not start a second async model
+                // load merely to change coats. Texture belongs to this instance.
+                Object tex=textureWithFlags("media/textures/Body/"+profile.head()+".png");
+                Reflect.set(inst,"tex",tex);
+                Reflect.set(inst,"parentBoneName","Bip01_Head");
+                Reflect.set(inst,"parentBone",bone);
+                Reflect.set(inst,"character",chr);
+                Reflect.set(inst,"scale",profile.headScale());
+                Reflect.call(inst,"setOwner",Object.class,slot);
+                @SuppressWarnings("unchecked") List<Object> subs=(List<Object>)Reflect.get(slot,"sub");
+                subs.add(inst); // native addStaticForcedTex already added body.sub
+                SUB_PARTS.put(inst,new SubPart(new WeakReference<>(chr),true));
+                BODIES.put(body,new Mount(new WeakReference<>(chr),profile));
+                addParts(chr,slot,body,anim,profile);
+                Object scale=Reflect.get(inst,"scale");
+                if (WARNED.add("fit:"+mount+":"+scale))
+                    System.out.println("[WTAGarou Java][CrinosFit] head mounted; attachment="+mount
+                            +"; instance.scale="+scale+"; size comes from CrinosHead model script; body/form scale unchanged");
+                return;
+            }
             BODIES.put(body,new Mount(new WeakReference<>(chr),profile));
             addParts(chr,slot,body,anim,profile);
-            Object scale=Reflect.get(inst,"scale");
-            if (WARNED.add("fit:"+mount+":"+scale))
-                System.out.println("[WTAGarou Java][CrinosFit] head mounted; attachment="+mount
-                        +"; instance.scale="+scale+"; size comes from CrinosHead model script; body/form scale unchanged");
+            if (WARNED.add("fur-overlay:"+profile.body()))
+                System.out.println("[WTAGarou Java][CrinosFit] human-head fur body registered; coat="+profile.body());
         } catch (ReflectiveOperationException | RuntimeException e) { warn("head mount",e); }
     }
     /** 0.4.67: skinned legs / tail as body sub-models. Mirrors
@@ -251,6 +311,7 @@ public final class CrinosCosmetics {
             bodySubs.add(0,inst);
             slotSubs.add(0,inst);
             Reflect.call(inst,"setOwner",Object.class,slot);
+            SUB_PARTS.put(inst,new SubPart(new WeakReference<>(chr),"tail".equals(what)));
             if (WARNED.add("part-mounted:"+what))
                 System.out.println("[WTAGarou Java][CrinosFit] "+what+" mounted as skinned body sub-model; mesh="+mesh+"; tex="+tex);
         } catch (ReflectiveOperationException | RuntimeException e) { warn(what+" mount",e); }
@@ -275,14 +336,22 @@ public final class CrinosCosmetics {
     /** 0.4.71: legwear has no place on the digitigrade legs either (texture
      *  layers paint on the human hips and the new thighs cut through them;
      *  Oct 18 screenshot). Hidden while the legs are on, item stays worn.
-     *  Underwear is left alone. */
+     *  0.5.7: includes tights/stockings/garters (underwearextra1/2, e.g.
+     *  Base.TightsBlackTrans), shortsshort and lower-leg wraps/pads.
+     *  Underwear and torso layers are left alone. */
     public static boolean isLegwearLocation(String id) {
         if (id==null) return false;
         int colon=id.lastIndexOf(':');
         String name=(colon>=0?id.substring(colon+1):id).toLowerCase(java.util.Locale.ROOT);
         switch (name) {
-            case "pants": case "pants_skinny": case "pantsextra": case "shortpants":
+            case "pants": case "pants_skinny": case "pantsextra":
+            case "shortpants": case "shortsshort":
             case "skirt": case "longskirt": case "legs1": case "legs5":
+            case "underwearextra1": case "underwearextra2":
+            case "calf_left": case "calf_left_texture": case "calf_right": case "calf_right_texture":
+            case "gaiter_left": case "gaiter_right":
+            case "knee_left": case "knee_right":
+            case "thigh_left": case "thigh_right":
                 return true;
             default: return false;
         }
@@ -299,7 +368,7 @@ public final class CrinosCosmetics {
         return name.equalsIgnoreCase("Shoes") || name.equalsIgnoreCase("Socks");
     }
     public static boolean hasHead(Object slot) {
-        try { return slot!=null && ownsBody(Reflect.get(slot,"model")); }
+        try { return slot!=null && headOnBody(Reflect.get(slot,"model")); }
         catch (ReflectiveOperationException | RuntimeException e) { return false; }
     }
     /** Match the renderer's actual mode rather than assuming self inversion.
@@ -324,29 +393,36 @@ public final class CrinosCosmetics {
             Profile p=bodyProfile(body);
             if(p==null) return;
             String path="media/textures/Body/"+p.body()+".png";
-            Reflect.set(data,"baseTexture",path);
             Object mask=Reflect.get(data,"mask");
             Class<?> part=Class.forName("zombie.core.skinnedmodel.model.CharacterMask$Part");
             Object head=part.getField("Head").get(null);
-            Reflect.call(mask,"setPartVisible",new Class<?>[]{part,boolean.class},head,false);
             // Vanilla body textures leave this optional skirt/dress geometry
             // transparent. Our opaque fur swatch would reveal it as a tube.
             Object dress=part.getField("Dress").get(null);
             Reflect.call(mask,"setPartVisible",new Class<?>[]{part,boolean.class},dress,false);
-            // 0.4.67: the digitigrade mesh replaces the human legs and feet
-            // (parts 7,8,9,10). 0.4.90: the vanilla mask folder stays; our
-            // own leg mesh starts just under the hip joint, so it overlaps
-            // whatever stump the vanilla Crotch mask leaves.
-            if (p.hasLegs()) {
-                for (String leg:new String[]{"LeftLeg","LeftFoot","RightLeg","RightFoot"}) {
-                    Object value=part.getField(leg).get(null);
-                    Reflect.call(mask,"setPartVisible",new Class<?>[]{part,boolean.class},value,false);
+            String folder=(String)Reflect.get(data,"maskFolder");
+            if (p.hasHead()) {
+                Reflect.set(data,"baseTexture",path);
+                Reflect.call(mask,"setPartVisible",new Class<?>[]{part,boolean.class},head,false);
+                // 0.4.67: the digitigrade mesh replaces the human legs and feet
+                // (parts 7,8,9,10). 0.4.90: the vanilla mask folder stays; our
+                // own leg mesh starts just under the hip joint, so it overlaps
+                // whatever stump the vanilla Crotch mask leaves.
+                if (p.hasLegs()) {
+                    for (String leg:new String[]{"LeftLeg","LeftFoot","RightLeg","RightFoot"}) {
+                        Object value=part.getField(leg).get(null);
+                        Reflect.call(mask,"setPartVisible",new Class<?>[]{part,boolean.class},value,false);
+                    }
                 }
+            } else {
+                // 0.5.85: Human-head Glabro keeps chrData.baseTexture as vanilla human skin
+                // and composites the coat's CrinosBody_*.png over it (below makeup and clothes),
+                // letting the vanilla human head show through the transparent head UV island.
+                furOverlay(creator,data,mask,folder,path,head);
             }
             // Masking an otherwise naked body starts requiring mask PNGs.
             // Queue them exactly like native init, before asynchronous render.
             @SuppressWarnings("unchecked") List<Object> pending=(List<Object>)Reflect.get(creator,"texturesNotReady");
-            String folder=(String)Reflect.get(data,"maskFolder");
             Object base=textureWithFlags(path);
             if(base!=null && !Boolean.TRUE.equals(Reflect.call(base,"isReady")) && !pending.contains(base)) pending.add(base);
             for(Object value:(Object[])part.getMethod("leaves").invoke(null)) {
@@ -355,14 +431,79 @@ public final class CrinosCosmetics {
                     if(tex!=null && !Boolean.TRUE.equals(Reflect.call(tex,"isReady")) && !pending.contains(tex)) pending.add(tex);
                 }
             }
-            // A clothing hole must not restore the hidden human head.
-            Object types=Reflect.call(head,"getBloodBodyPartTypes");
-            boolean[] holes=(boolean[])Reflect.get(creator,"holeMask");
-            for(Object type:(Object[])types) {
-                int i=((Number)Reflect.call(type,"index")).intValue();
-                if(i>=0 && i<holes.length) holes[i]=false;
+            if (p.hasHead()) {
+                // A clothing hole must not restore the hidden human head.
+                Object types=Reflect.call(head,"getBloodBodyPartTypes");
+                boolean[] holes=(boolean[])Reflect.get(creator,"holeMask");
+                for(Object type:(Object[])types) {
+                    int i=((Number)Reflect.call(type,"index")).intValue();
+                    if(i>=0 && i<holes.length) holes[i]=false;
+                }
             }
         } catch (ReflectiveOperationException | RuntimeException e) { warn("body texture",e); }
+    }
+    private static void furOverlay(Object creator,Object chrData,Object mask,String folder,String path,Object headPart)
+            throws ReflectiveOperationException {
+        @SuppressWarnings("unchecked") List<Object> items=(List<Object>)Reflect.get(creator,"itemData");
+        synchronized (items) {
+            Object fur=null;
+            for (int i=items.size()-1;i>=0;i--) {
+                Object entry=items.get(i);
+                if (Reflect.get(entry,"modelInstance")==null
+                        && String.valueOf(Reflect.get(entry,"baseTexture"))
+                                .startsWith("media/textures/Body/WTAGarou_CrinosBody_")) {
+                    fur=entry;
+                    break;
+                }
+            }
+            if (fur==null) {
+                Class<?> itemType=Class.forName(creator.getClass().getName()+"$ItemData",
+                        true,creator.getClass().getClassLoader());
+                Object pool=Reflect.field(itemType,"pool").get(null);
+                fur=Reflect.call(pool,"alloc");
+                items.add(fur); // render() iterates itemData in reverse, so last draws first over skin
+            }
+            Reflect.set(fur,"modelInstance",null);
+            Reflect.set(fur,"category",0);
+            Object furMask=Reflect.get(fur,"mask");
+            Reflect.call(furMask,"copyFrom",mask.getClass(),mask);
+            Reflect.set(fur,"maskFolder",folder);
+            Reflect.set(fur,"baseTexture",path);
+            Object white=Class.forName("zombie.core.ImmutableColor").getField("white").get(null);
+            Reflect.set(fur,"tint",white);
+            Reflect.set(fur,"hue",0f);
+            Reflect.set(fur,"decalTexture",null);
+            zeroFloats(fur,"basicPatches");
+            zeroFloats(fur,"denimPatches");
+            zeroFloats(fur,"leatherPatches");
+            float[] furBlood=zeroFloats(fur,"blood");
+            float[] furDirt=zeroFloats(fur,"dirt");
+            float[] furHole=zeroFloats(fur,"hole");
+            Object chrBloodObj=Reflect.get(chrData,"blood");
+            if (chrBloodObj instanceof float[] chrBlood && furBlood!=null)
+                System.arraycopy(chrBlood,0,furBlood,0,Math.min(chrBlood.length,furBlood.length));
+            Object chrDirtObj=Reflect.get(chrData,"dirt");
+            if (chrDirtObj instanceof float[] chrDirt && furDirt!=null)
+                System.arraycopy(chrDirt,0,furDirt,0,Math.min(chrDirt.length,furDirt.length));
+            for (Object type:(Object[])Reflect.call(headPart,"getBloodBodyPartTypes")) {
+                int idx=((Number)Reflect.call(type,"index")).intValue();
+                if (furBlood!=null && idx>=0 && idx<furBlood.length) furBlood[idx]=0f;
+                if (furDirt!=null && idx>=0 && idx<furDirt.length) furDirt[idx]=0f;
+            }
+            boolean[] holes=(boolean[])Reflect.get(creator,"holeMask");
+            if (holes!=null && furHole!=null) {
+                int n=Math.min(holes.length,furHole.length);
+                for (int i=0;i<n;i++) furHole[i]=holes[i] ? -1f : 0f;
+            }
+        }
+    }
+    private static float[] zeroFloats(Object target,String field) throws ReflectiveOperationException {
+        Object raw=Reflect.get(target,field);
+        if (raw instanceof float[] arr) {
+            Arrays.fill(arr,0f);
+            return arr;
+        }
+        return null;
     }
     private static void warn(String stage,Exception e) {
         if(WARNED.add(stage)) System.out.println("[WTAGarou Java][Crinos] "+stage+": "+e);

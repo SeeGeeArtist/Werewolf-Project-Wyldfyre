@@ -1,75 +1,37 @@
 [h1]Werewolf: Project Wyldfyre[/h1]
-[i]A Werewolf: The Apocalypse fan mod for Project Zomboid Build 42. Become a werewolf, or hunt one.[/i]
+[i]A Werewolf: The Apocalypse fan mod for Project Zomboid Build 42. Shapeshift as a born Garou, suffer a classic moon-driven werewolf curse, or hunt them with silver.[/i]
 
-[b]Requires [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853]ZombieBuddy[/url].[/b] Use its latest official version and choose Allow when it asks about the "Werewolf: Project Wyldfyre" Java module. Install steps below.
+[b]Requires [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853]ZombieBuddy[/url].[/b] Choose [b]Allow[/b] when prompted for the "Werewolf: Project Wyldfyre" Java module.
+[b][url=https://discord.gg/b2gpX7JSbm]Join the Discord[/url][/b] to follow development and share feedback.
 
-[h2][url=https://discord.gg/b2gpX7JSbm]Join the Discord[/url][/h2]
-Follow development and share feedback.
-
-[h2]Reborn of Human, Wolf, and Spirit[/h2]
-Take [b]Werewolf[/b] (8 points; includes Fast Healer, Hearty Appetite and Cat's Eyes), or accept the one-time offer on an existing character if the server allows it. Startup locks your choices:
+[h2]Two Ways to Be a Werewolf[/h2]
+Run both werewolf styles together in solo or multiplayer, or configure [b]Sandbox > WTAGarou[/b] for only the rules you want:
 [list]
-[*][b]Origin[/b]: Human-born returns to Human, Wolf-born to Wolf, Berzerker to Near-Human. Berzerkers enter Crinos at any Rage and burn it half as fast, but leaving is harder.
-[*][b]Coat[/b]: your beast forms' fur colour.
-[*][b]Baseline[/b]: your birth moon sets your resting Rage (30-70).
+[*][b]Born Werewolf (World of Darkness Garou)[/b]: shapeshift at will across five forms, pick your origin, coat and beast cosmetics, and manage Rage driven by fear, pain, stress and combat.
+[*][b]Cursed Werewolf (Classic Lycanthropy)[/b]: start cursed or catch hidden lycanthropy in play from a werewolf's bite, swearing Selene's pact to purge a Knox infection, or drinking tainted natural water under bright moonlight. Only the moon fills your Rage, forcing a change into your chosen beast form until your Rage burns out.
 [/list]
 
-[h2]Five forms[/h2]
+[h2]Core Features[/h2]
 [list]
-[*][b]Human (Homid)[/b]: nothing gives away your true nature.
-[*][b]Near-Human (Glabro)[/b]: bigger, stronger, still passes at a distance. Keeps clothes, shoes and gloves.
-[*][b]Berzerker (Crinos)[/b]: powerful melee, flinch resistance, and charges and roars earned through Resolve. Burns Rage, returning to your Origin at 0. Too big for cars.
-[*][b]Near-Wolf (Hispo)[/b]: a fast, tough dire wolf. Too big for cars.
-[*][b]Wolf (Lupus)[/b]: quiet and quick. Can enter cars and even drive, though badly, as if drunk.
+[*][b]Five Shapeshifting Forms[/b]: Human, Near-Human, towering Berzerker war-form, dire Near-Wolf, and nimble Wolf — with custom bodies, gradual scaling, bloody metamorphosis visuals, jaw carry, saddlebags, and live cosmetic toggles.
+[*][b]Rage, Resolve & Superhuman Healing[/b]: resist forced changes at peak Rage to train [b]Resolve[/b], unlocking Berzerker zombie charges, staggering roars and wooden-door smashing. Heavy beast forms rapidly close wounds and burn out Knox zombie infection.
+[*][b]Silver & Hunter Counterplay[/b]: silver sears werewolf skin on contact and blocks regeneration. Human survivors can craft silver rounds, forged or silver-nitrate-coated blades, scattered doorway traps, and silver smoke bombs.
+[*][b]Built-In Guides, Sandbox & Steam Deck Support[/b]: three tailored in-game guides (Born Werewolf, Cursed Werewolf, and Hunter's Guide via the Rage panel or [code]/garou guide[/code]) plus detailed tooltips cover every mechanic in play. Includes full controller and Steam Deck radial menus.
 [/list]
-Beast forms add flat melee damage, armed or unarmed. Shifts are slowest at mid-Rage and faster toward either end; Crinos is normally a quick snap. Resolve allows Crinos shifts beyond normal Rage thresholds, with extra channel time. Your body grows or shrinks as you shift, visible in multiplayer. Move or press Esc to cancel.
-
-[b]Strip[/b] before shifting to save your clothes; [b]Dress[/b] retrieves them from bags or the nearby floor. Hats, bags, jewellery, watches and held items are safe.
-
-[h2]Rage and Resolve[/h2]
-Fear, stress, pain and damage raise Rage; dealing damage spends it. Food, water and howling pull it toward baseline; sadness, exhaustion and drowsiness drain it. At 100, a countdown begins before the beast takes over. [b]Resist[/b] stops it, but repeated resistance shortens the next countdown while Rage stays high.
-
-Train [b]Resolve[/b] through resistance and voluntary shifts. Levels improve control and unlock Crinos crowd charges, staggering roars and wooden-door smashing. Hover over levels under [b]Werewolf[/b] in the skills panel for details.
-
-[b]Moonlight[/b] speeds shifts and raises baseline Rage, depending on phase, weather and exposure. Fresh raw food is safe and filling; rotten, tainted or poisoned food still hurts.
-
-[h2]Life on paws[/h2]
-Wolf forms carry primary items in their jaws and bags as saddlebags. No hands means no gun use, crafting, building, mechanics or siphoning. Paws resist barefoot scratches, not silver. Crinos keeps its thumbs.
-
-[h2]Healing, bites and silver[/h2]
-Ordinary wounds heal in about 100 seconds in Crinos, under four minutes in Near-Human or Near-Wolf. Healing clears glass, bullets, stitches and pain. These forms also purge [b]Wyrm infection[/b] from zombie bites (about five minutes in Crinos).
-
-[b]Silver[/b] burns bare skin and stops super-healing until the burn is gone. A silver-burned foot cannot sprint. Silver sealed inside a vessel or gun is safe; direct contact is not.
-
-[h2]For the hunters[/h2]
-Craft a werewolf-slaying kit at a counter or table unless noted:
-[list]
-[*][b]Silver Fragments[/b]: use pliers with four pieces of silver jewellery, or use one piece of silverware. File a fragment into Silver Filings (20 uses).
-[*][b]Silver ammunition[/b]: bulk-craft rounds and shotgun shells. Load through the gun menu or reload radial; silver and ordinary rounds cannot mix. Hits burn wounds; embedded rounds burn until removed.
-[*][b]Forged silver weapons[/b]: permanently silver metal melee weapons at a forge with two fragments, charcoal, hammer and tongs. Requires the weapon's normal Blacksmith level.
-[*][b]Silver nitrate[/b]: cook fertilizer or a cold pack, a car battery and fragments in a glass vessel over a fire, barbecue or stove. One litre coats five metal melee weapons; each coat lasts twelve hits and costs 10% condition. Tooltips show hits left. Poisonous. Wear gloves.
-[*][b]Scattered silver[/b]: trap a doorway with fragments or filings. Bare feet and paws collect burning fragments; remove them through the health panel. Werewolves smell it nearby. Anyone can sweep it up.
-[*][b]Silver smoke bomb[/b]: add ten filings uses to a smoke bomb. Burns werewolves' faces and throats, obscures vision, causes coughing and builds Rage. A filtered gas mask protects them; humans get ordinary smoke.
-[/list]
-
-[h2]Controller[/h2]
-Native controller wheels and split-screen support. D-pad down opens Howl, Strip, Dress and the Rage-panel toggle; d-pad right opens Resist and shapeshifting.
 
 [h2]Install[/h2]
 [olist]
-[*]Subscribe to ZombieBuddy and complete its one-time installation using the instructions on its page.
-[*]Subscribe here and enable "Werewolf: Project Wyldfyre" in the mod list.
-[*]Choose [b]Allow[/b] for the WTAGarou Java module when prompted. It supplies the per-form bodies and Crinos cosmetics.
-[*]Take Werewolf on a new character, or accept the existing-character offer. The Werewolf Guide opens on first spawn and remains available through the Rage panel's Guide button.
+[*]Subscribe to ZombieBuddy and complete its one-time setup from its Workshop page.
+[*]Subscribe here and enable "Werewolf: Project Wyldfyre" in your mod list.
+[*]Choose [b]Allow[/b] for the WTAGarou Java module when prompted.
+[*]Pick Werewolf or Cursed Werewolf at character creation, accept the existing-character offer, or survive as a human.
 [/olist]
 
-[h2]Source and issues[/h2]
-[url=https://github.com/SeeGeeArtist/Werewolf-Project-Wyldfyre]GitHub source code and issue tracker[/url]. Code: GPL-3.0-or-later. Release snapshots include the Java supplement's SHA-256. Asset permissions differ.
-
-[h2]Credits and permissions[/h2]
+[h2]Source, Credits & Permissions[/h2]
+[url=https://github.com/SeeGeeArtist/Werewolf-Project-Wyldfyre]GitHub source code and issue tracker[/url] (code: GPL-3.0-or-later; asset permissions differ).
 [list]
 [*]Wolf body, animations, wolf sounds and Crinos head: adapted from [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3581134738]B42 Tame-able Wolves[/url] by Freylith, with permission. Freylith is a contributor. These assets may not be extracted or re-uploaded.
-[*]Shift-completion whoosh: "5 Everyday Whooshes" by Tomlija, [url=https://freesound.org/s/175183/]Freesound[/url], CC BY 3.0; cut, pitched and layered.
+[*]Shift-completion whoosh: "5 Everyday Whooshes" by Tomlija, [url=https://freesound.org/s/175183/]Freesound[/url] (CC BY 3.0), modified.
 [*]All other code, models, UI, artwork and sounds: SeeGeeArtist, with assistance from Perplexity.
-[*]Werewolf: The Apocalypse and the Garou belong to Paradox Interactive / White Wolf. This is an unaffiliated, non-commercial fan work.
+[*]Werewolf: The Apocalypse and the Garou belong to Paradox Interactive / White Wolf. Unaffiliated, non-commercial fan work.
 [/list]

@@ -1,9 +1,11 @@
 # Werewolf: Project Wyldfyre
 
-A five-form Garou transformation mod for Project Zomboid Build 42: Homid,
-Glabro, Crinos, Hispo and Lupus, with channelled shifts, Rage, per-form
-bodies, and a full counter-kit for the humans (silver rounds, forged and
-nitrate-coated silver weapons, scattered silver, silver smoke).
+Play a five-form World-of-Darkness Garou (Homid, Glabro, Crinos, Hispo and
+Lupus) or a classic moon-driven Cursed Werewolf in Project Zomboid Build 42,
+with channelled shifts, Rage, Resolve progression, per-form bodies, toggleable
+lycanthropy transmission (bites, Selene's pact and moonlit tainted water), and
+a full counter-kit for the humans (silver rounds, forged and nitrate-coated
+silver weapons, scattered silver, silver smoke).
 
 This repository is the source of the Workshop mod, published as one
 snapshot commit per release (tagged `vX.Y.Z`). Each snapshot message names

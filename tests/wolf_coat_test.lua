@@ -8,7 +8,10 @@ local client=false
 isClient=function() return client end
 isServer=function() return false end
 local now=100
+local nowMs=100000
 getTimestamp=function() return now end
+getTimestampMs=function() return nowMs end
+local playedSounds={}
 Events={}
 for _,name in ipairs({"OnPlayerUpdate","OnFillWorldObjectContextMenu","OnPlayerDeath","OnClientCommand"}) do
     Events[name]={Add=function(fn) Events[name].fn=fn end}
@@ -19,6 +22,7 @@ local function player(id,num)
     function p:isLocalPlayer() return true end
     function p:getPlayerNum() return self.num end
     function p:getOnlineID() return self.id end
+    function p:playSound(name) playedSounds[#playedSounds+1]={p=self,name=name,at=nowMs}; return #playedSounds end
     return p
 end
 local a,b=player(41,0),player(42,1)
@@ -70,8 +74,8 @@ local inset=WTAGarouCoatWindow:new(a)
 check(inset.x==40 and inset.y==math.min(300,720-inset.height),
     "40px left inset preserved; expanded six-coat picker stays inside 720px screen")
 WTAGarou.HUD.instance.getX=function() return 80 end
-check(window.visible and #window.children==19 and #window.coatButtons==6,
-    "chooser includes six coats, three true forms, five baselines, Confirm, gear and the Crinos tail pair")
+check(window.visible and #window.children==23 and #window.coatButtons==6,
+    "chooser includes six coats, three true forms, five baselines, Confirm, gear, tail, legs and Near-Human head")
 local coatButtons={}
 for _,button in ipairs(window.coatButtons) do coatButtons[button.coat]=button end
 for _,key in ipairs({"default","black","blonde","brindle","brown","white"}) do
@@ -105,8 +109,8 @@ for _,c in ipairs(window.children) do check(not (c.label or ""):find("selected",
 window:chooseTrueForm(window.children[2])
 WTAGarou.WolfCoats.testcoat={label="Test",path="media/textures/Body/WTAGarou_Wolf_Test.png"}
 local expanded=WTAGarouCoatWindow:new(a); expanded:initialise()
-check(#expanded.children==20 and expanded.height==282+4*38+62+62
-    and #expanded.coatButtons==7,"registry entry adds a fourth coat row above baselines, gear and tail")
+check(#expanded.children==24 and expanded.height<=720 and expanded.height==window.height+38
+    and #expanded.coatButtons==7,"registry entry adds a fourth coat row above baselines, gear and cosmetics while fitting 720p")
 WTAGarou.WolfCoats.testcoat=nil
 getTexture=function() return nil end
 local missing=WTAGarouCoatWindow:new(a); missing:initialise()
@@ -295,28 +299,97 @@ a.garou=true
 window:choose(window.children[3])
 check(window.visible,"choosing a coat keeps gear row reachable")
 check(WTAGarou.WolfGearKey(nil)=="Black" and WTAGarou.WolfGearKey("bad")=="Black","old saves default Black")
--- 0.4.67: Crinos tail toggle mirrors the gear row: cosmetic, never locks, sender only.
-check(window.tailButtons[1].tail==false and window.tailButtons[2].tail==true and window.tailButtons[1].selected
-    and window.tailY>window.gearY and window.tailY+30<window.footerY,"Crinos Tail row defaults to No tail, sits between gear and footer")
+-- 0.4.67 / 0.5.7: Berzerker tail (default ON), Berzerker legs (default Digitigrade)
+-- and Near-Human wolf head (Garou only, default Human head) mirror the gear row:
+-- cosmetic, never lock, sender only.
+check(window.tailButtons[1].tail==true and window.tailButtons[2].tail==false and window.tailButtons[1].selected
+    and window.tailY>window.gearY and window.tailY+30<window.footerY,"Berzerker Tail row defaults to Tail, sits below gear")
 window:chooseTail(window.tailButtons[2])
-check(a.data.crinosTail==true and a.data.form=="Lupus" and a.data.trueForm=="Homid" and window.visible,
-    "tail on: saved server-side, no form/identity change, picker stays open")
-check(replies[#replies].crinosTail==true,"coat reply carries the tail flag")
+check(a.data.crinosTail==false and a.data.form=="Lupus" and a.data.trueForm=="Homid" and window.visible,
+    "tail off: saved as explicit false server-side, no form/identity change, picker stays open")
+check(replies[#replies].crinosTail==false,"coat reply carries tail=false")
 window:updateTail(replies[#replies].crinosTail)
-check(window.tailButtons[2].selected and not window.tailButtons[1].selected,"picker marks the tail from the reply")
+check(window.tailButtons[2].selected and not window.tailButtons[1].selected,"picker marks No tail from the reply")
 window:chooseTail(window.tailButtons[1])
-check(a.data.crinosTail==nil and replies[#replies].crinosTail==false,"tail off stores nil (old saves stay tail-less)")
+check(a.data.crinosTail==true and replies[#replies].crinosTail==true,"tail on stores true")
 window:updateTail(replies[#replies].crinosTail)
-check(window.tailButtons[1].selected and not window.tailButtons[2].selected,"picker marks No tail again")
+check(window.tailButtons[1].selected and not window.tailButtons[2].selected,"picker marks Tail again")
 WTAGarou.Net.ToServer(a,"SelectCrinosTail",{tail="yes"})
-check(a.data.crinosTail==nil,"non-boolean tail rejected")
-WTAGarou.Net.ToServer(a,"SelectCrinosTail",{tail=true,playerID=b.id})
-check(a.data.crinosTail==true and b.data.crinosTail==nil,"tail changes sender only")
+check(a.data.crinosTail==true,"non-boolean tail rejected")
+WTAGarou.Net.ToServer(a,"SelectCrinosTail",{tail=false,playerID=b.id})
+check(a.data.crinosTail==false and b.data.crinosTail==nil,"tail changes sender only")
 a.dead=true
-WTAGarou.Net.ToServer(a,"SelectCrinosTail",{tail=false})
-check(a.data.crinosTail==true,"dead tail selection rejected")
+WTAGarou.Net.ToServer(a,"SelectCrinosTail",{tail=true})
+check(a.data.crinosTail==false,"dead tail selection rejected")
 a.dead=false
-check(WTAGarou.CrinosTailOn(nil)==false and WTAGarou.CrinosTailOn(true)==true and WTAGarou.CrinosTailOn("true")==false,"tail flag is a strict boolean")
+check(WTAGarou.CrinosTailOn(nil)==true and WTAGarou.CrinosTailOn(true)==true
+    and WTAGarou.CrinosTailOn(false)==false and WTAGarou.CrinosTailOn("true")==false,"tail flag defaults true and requires boolean")
+
+-- 0.5.7: Berzerker legs toggle (Digitigrade default ON, Human legs = false).
+check(window.legsButtons[1].legs==true and window.legsButtons[2].legs==false and window.legsButtons[1].selected
+    and window.legsY>window.tailY and window.legsY+30<window.footerY,"Berzerker Legs row defaults to Digitigrade")
+window:chooseLegs(window.legsButtons[2])
+window:updateLegs(replies[#replies].crinosLegs)
+check(a.data.crinosLegs==false and replies[#replies].crinosLegs==false and window.legsButtons[2].selected,"Human legs saved as false and selected")
+WTAGarou.Net.ToServer(a,"SelectCrinosLegs",{legs="no"})
+check(a.data.crinosLegs==false,"non-boolean legs rejected")
+window:chooseLegs(window.legsButtons[1])
+window:updateLegs(replies[#replies].crinosLegs)
+check(a.data.crinosLegs==true and replies[#replies].crinosLegs==true and window.legsButtons[1].selected,"Digitigrade legs restored")
+check(WTAGarou.CrinosLegsOn(nil)==true and WTAGarou.CrinosLegsOn(true)==true
+    and WTAGarou.CrinosLegsOn(false)==false and WTAGarou.CrinosLegsOn("true")==false,"legs flag defaults true and requires boolean")
+
+-- 0.5.7: Near-Human wolf head toggle (Garou only, default OFF; omitted & refused for cursed).
+check(window.glabroHeadButtons[1].head==false and window.glabroHeadButtons[2].head==true and window.glabroHeadButtons[1].selected
+    and window.glabroHeadY>window.legsY and window.glabroHeadY+30<window.footerY,"Near-Human Head row defaults to Human head")
+window:chooseGlabroHead(window.glabroHeadButtons[2])
+window:updateGlabroHead(replies[#replies].glabroHead)
+check(a.data.glabroHead==true and replies[#replies].glabroHead==true and window.glabroHeadButtons[2].selected,"Wolf head saved as true and selected")
+WTAGarou.Net.ToServer(a,"SelectGlabroHead",{head="yes"})
+check(a.data.glabroHead==true,"non-boolean glabroHead rejected")
+window:chooseGlabroHead(window.glabroHeadButtons[1])
+window:updateGlabroHead(replies[#replies].glabroHead)
+check(a.data.glabroHead==nil and replies[#replies].glabroHead==false and window.glabroHeadButtons[1].selected,"Human head clears glabroHead")
+check(WTAGarou.GlabroHeadOn(nil)==false and WTAGarou.GlabroHeadOn(true)==true and WTAGarou.GlabroHeadOn("true")==false,"glabroHead defaults false")
+local cursedP=player(46,5); cursedP.cursed=true
+WTAGarou.IsCursed=function(pl) return pl and pl.cursed==true end
+local cursedWin=WTAGarouCoatWindow:new(cursedP); cursedWin:initialise()
+check(#cursedWin.glabroHeadButtons==0 and #cursedWin.legsButtons==2 and #cursedWin.tailButtons==2,"cursed Startup omits Near-Human Head but keeps tail and legs")
+WTAGarou.Net.ToServer(cursedP,"SelectGlabroHead",{head=true})
+check(cursedP.data.glabroHead==nil,"cursed player cannot set glabroHead on server")
+WTAGarou.IsCursed=nil
+
+-- 0.5.8: changing any of the three Startup beast cosmetics plays the shift whoosh
+-- (WTAGarou_FormShiftEnd) with a 1.0 s cooldown; same-choice clicks and Wolf Gear stay silent.
+nowMs = 200000
+playedSounds = {}
+window:updateTail(true); window:updateLegs(true); window:updateGlabroHead(false); window:updateGear("Black")
+window:chooseGear(window.gearButtons[2])
+window:chooseGear(window.gearButtons[1])
+check(#playedSounds == 0, "Wolf Gear toggle never plays the shift whoosh")
+window:chooseTail(window.tailButtons[1])
+check(#playedSounds == 0, "clicking the already-selected Tail option stays silent")
+window:chooseTail(window.tailButtons[2])
+check(#playedSounds == 1 and playedSounds[1].name == "WTAGarou_FormShiftEnd", "changing Berzerker Tail plays WTAGarou_FormShiftEnd")
+nowMs = 200400 -- 0.4 s later (< 1.0 s cooldown)
+window:chooseTail(window.tailButtons[1])
+check(a.data.crinosTail == true and #playedSounds == 1, "changing Tail inside 1 s cooldown updates state but suppresses sound spam")
+nowMs = 200800 -- 0.8 s since first whoosh (< 1.0 s cooldown, shared across all three beast cosmetics)
+window:chooseLegs(window.legsButtons[2])
+check(a.data.crinosLegs == false and #playedSounds == 1, "changing Berzerker Legs inside shared 1 s cooldown still suppresses sound")
+nowMs = 201050 -- 1.05 s since first whoosh (>= 1.0 s cooldown)
+window:chooseLegs(window.legsButtons[1])
+check(a.data.crinosLegs == true and #playedSounds == 2 and playedSounds[2].name == "WTAGarou_FormShiftEnd",
+    "changing Berzerker Legs after 1 s plays WTAGarou_FormShiftEnd")
+nowMs = 202100 -- another >= 1.0 s later
+window:chooseGlabroHead(window.glabroHeadButtons[2])
+check(a.data.glabroHead == true and #playedSounds == 3 and playedSounds[3].name == "WTAGarou_FormShiftEnd",
+    "changing Near-Human Head after 1 s plays WTAGarou_FormShiftEnd")
+nowMs = 203500
+window:chooseGlabroHead(window.glabroHeadButtons[2])
+check(#playedSounds == 3, "re-clicking already-selected Wolf head stays silent")
+window:chooseGlabroHead(window.glabroHeadButtons[1])
+check(a.data.glabroHead == nil and #playedSounds == 4, "reverting Near-Human Head to Human head after 1 s plays whoosh")
 for _,coat in ipairs(WTAGarou.WolfCoatKeys()) do
     local entry=WTAGarou.WolfCoats[coat]
     check(entry.crinosLegs and entry.crinosLegs==entry.crinosBody

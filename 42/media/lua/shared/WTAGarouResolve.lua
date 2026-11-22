@@ -197,10 +197,31 @@ local function openingExposed(square, other)
         and not square:isBlockedTo(other) and not other:isBlockedTo(square)
 end
 
+-- 0.5.7: when seated inside a vehicle, resolve the ground tile from the
+-- vehicle first (getSquare -> getCurrentSquare -> getCell():getGridSquare) so
+-- moonlight still reaches players in cars even if player:getSquare() is nil or
+-- seat-offset while driving.
+local function resolvePlayerSquare(player)
+    local vehicle = player.getVehicle and player:getVehicle() or nil
+    if vehicle then
+        local sq = (vehicle.getSquare and vehicle:getSquare())
+            or (vehicle.getCurrentSquare and vehicle:getCurrentSquare())
+        if not sq and getCell and vehicle.getX and vehicle.getY then
+            local cell = getCell()
+            if cell and cell.getGridSquare then
+                local vz = vehicle.getZ and vehicle:getZ() or 0
+                sq = cell:getGridSquare(math.floor(vehicle:getX()), math.floor(vehicle:getY()), math.floor(vz))
+            end
+        end
+        if sq then return sq end
+    end
+    return player.getSquare and player:getSquare() or nil
+end
+
 function WTAGarou.MoonSkyAccess(player)
     if not player then return 0 end
     local ok, access = pcall(function()
-        local square = player.getSquare and player:getSquare()
+        local square = resolvePlayerSquare(player)
         -- Exterior does not establish open sky: a covered porch may still
         -- be outside. Require an explicit unroofed result. Missing tile or
         -- roof API fails closed; never fall back to player:isOutside().
@@ -222,7 +243,8 @@ function WTAGarou.MoonSkyAccess(player)
     return ok and access or 0
 end
 
-function WTAGarou.MoonLightExposure(player)
+-- 0.5.4: dayShare overrides MoonLight.DAY_SHARE (the cursed tick passes 0).
+function WTAGarou.MoonLightExposure(player, dayShare)
     local M = WTAGarou.MoonLight or {}
     if M.ENABLED == false or not player then return 0 end
     local ok, exposure = pcall(function()
@@ -233,7 +255,7 @@ function WTAGarou.MoonLightExposure(player)
         local night = clamp01(cm:getNightStrength())
         local cloud = clamp01(cm:getCloudIntensity())
         local fog = clamp01(cm:getFogIntensity())
-        local day = clamp01(tonumber(M.DAY_SHARE) or 0)
+        local day = clamp01(tonumber(dayShare ~= nil and dayShare or M.DAY_SHARE) or 0)
         local sky = day + (1 - day) * night
         return clamp01(access * WTAGarou.MoonBrightness() * sky * (1 - cloud) * (1 - fog))
     end)
@@ -248,6 +270,22 @@ function WTAGarou.UpdateMoonExposure(player, data)
     return data.moonExposure
 end
 
+-- 0.5.6: pure nighttime moon exposure (dayShare = 0), updated for every living
+-- player regardless of werewolf status so Selene's pact and the moonlit
+-- tainted water curse always have a current reading without altering a Garou's
+-- daytime moonExposure. Non-Garou players also mirror it to data.moonExposure.
+function WTAGarou.UpdateNightMoonExposure(player, data)
+    data = data or (WTAGarou.GetData and WTAGarou.GetData(player)) or nil
+    local night = WTAGarou.MoonLightExposure(player, (WTAGarou.Cursed and WTAGarou.Cursed.DAY_SHARE) or 0)
+    if data then
+        data.nightMoonExposure = night
+        if not (WTAGarou.IsGarouProper and WTAGarou.IsGarouProper(player)) then
+            data.moonExposure = night
+        end
+    end
+    return night
+end
+
 -- ---------------------------------------------------------------------------
 -- Skill-panel tooltip text (0.5.0 ship). Vanilla ISSkillProgressBar shows
 -- IGUI_perks_<id>_Description under every level box and, when present,
@@ -257,7 +295,12 @@ end
 -- shows. Built from the live tables so the numbers cannot drift.
 -- ---------------------------------------------------------------------------
 R.text = R.text or {}
-function R.text.main()
+function R.text.main(cursed)
+    if cursed then
+        return "Your hold against the curse. Train it by resisting the forced change at 100 Rage;"
+            .. " every third resist in a row gives the most XP. Every werewolf starts with the Crinos zombie charge:"
+            .. " sprinting knocks down the first " .. tostring((R.CROWD_CHARGE_LIMIT or {})[0] or 3) .. " zombies you run into."
+    end
     return "Your control over the Rage. Train it by shifting or by resisting the forced change at 100 Rage;"
         .. " every third resist in a row gives the most XP. Every werewolf starts with the Crinos zombie charge:"
         .. " sprinting knocks down the first " .. tostring((R.CROWD_CHARGE_LIMIT or {})[0] or 3) .. " zombies you run into."
@@ -286,19 +329,29 @@ local function changesAt(level)
     return out
 end
 
-function R.text.level(level)
+function R.text.level(level, cursed)
     level = math.floor(tonumber(level) or 0)
     if level < 1 or level > (R.MAX_LEVEL or 10) then return nil end
-    local width = WTAGarou.ShiftBufferWidth(level)
-    local entry = (tonumber((WTAGarou.GetForm("Crinos") or {}).rageRequired) or 55) - width
-    local lock = tonumber(WTAGarou.Rage.CRINOS_LOCK_ABOVE) or 75
-    local lockB = tonumber(WTAGarou.Rage.CRINOS_LOCK_ABOVE_BERSERKER) or 55
-    local lines = {
-        string.format("Crinos window %d Rage: start Crinos from %d Rage, leave it at up to %d (Berzerker: leave at up to %d).",
-            width, entry, lock + width, lockB + width),
-        string.format("Each resist takes %.1f s off the next countdown.", WTAGarou.ResolveResistStep(level)),
-        string.format("Rage settles back to baseline %d%% faster.", math.floor(level * (R.BASELINE_PULL_BONUS_PER_LEVEL or 0) * 100 + 0.5)),
-    }
+    local lines
+    if cursed then
+        local drainBonus = (WTAGarou.Cursed and WTAGarou.Cursed.RESOLVE_DRAIN_BONUS_PER_LEVEL) or 0
+        lines = {
+            string.format("Each resist takes %.1f s off the next countdown.", WTAGarou.ResolveResistStep(level)),
+            string.format("Beast forms drain Rage %d percent faster, so the curse lets go sooner.",
+                math.floor(level * drainBonus * 100 + 0.5)),  -- no bare percent sign
+        }
+    else
+        local width = WTAGarou.ShiftBufferWidth(level)
+        local entry = (tonumber((WTAGarou.GetForm("Crinos") or {}).rageRequired) or 55) - width
+        local lock = tonumber(WTAGarou.Rage.CRINOS_LOCK_ABOVE) or 75
+        local lockB = tonumber(WTAGarou.Rage.CRINOS_LOCK_ABOVE_BERSERKER) or 55
+        lines = {
+            string.format("Crinos window %d Rage: start Crinos from %d Rage, leave it at up to %d (Berzerker: leave at up to %d).",
+                width, entry, lock + width, lockB + width),
+            string.format("Each resist takes %.1f s off the next countdown.", WTAGarou.ResolveResistStep(level)),
+            string.format("Rage settles back to baseline %d percent faster.", math.floor(level * (R.BASELINE_PULL_BONUS_PER_LEVEL or 0) * 100 + 0.5)),  -- 0.5.5: no bare percent sign; the Translator formats IGUI text
+        }
+    end
     for _, l in ipairs(changesAt(level)) do lines[#lines + 1] = l end
     return table.concat(lines, " <LINE> ")
 end

@@ -55,6 +55,7 @@ WTAGarou = WTAGarou or {}
 require "WTAGarouNet"
 require "WTAGarouEnrollmentServer"
 require "WTAGarouResolve"
+require "WTAGarouLycanthropy"
 require "WTAGarouCrinosBurstServer"
 require "WTAGarouVehicleShiftServer"
 require "WTAGarouPaws"
@@ -90,6 +91,16 @@ local function rageSyncArgs(d)
              identityLocked=d.identityLocked==true,
              auspice=d.auspice, auspiceLocked=d.auspiceLocked==true, baseline=WTAGarou.BaselineRage(d),
              moonExposure=d.moonExposure or 0,
+             nightMoonExposure=d.nightMoonExposure or 0,
+             -- 0.5.4 cursed werewolf / lycanthropy (FALSE, not nil, so a
+             -- cleared flag reaches the client).
+             cursedForm=WTAGarou.CursedForm and WTAGarou.CursedForm(d) or nil,
+             -- 0.5.5: the live cursed descent mode and whether it is falling now.
+             cursedDescentMode=WTAGarou.Cursed and WTAGarou.Cursed.DESCENT_MODE or nil,
+             cursedDescending=d.cursedDescending==true,
+             lycanActive=d.lycanActive==true, lycanRevealed=d.lycanRevealed==true,
+             lycanAt=d.lycanAt, lycanHours=d.lycanHours, lycanProgress=d.lycanProgress,
+             lycanSource=d.lycanSource, knoxPactDecision=d.knoxPactDecision,
              -- 0.4.69 HUD: current baseline-bracket half width in Rage points.
              bracket = WTAGarou.BaselineBracketHalfWidth and WTAGarou.BaselineBracketHalfWidth(d.bracketStacks or 0) or nil }
 end
@@ -365,17 +376,22 @@ end
 
 -- 100 Rage held for FORCE_CRINOS_SECONDS: reserve Crinos with the short
 -- forced channel. The client runs the 0.25 s channel and confirms as usual.
+-- 0.5.4: a cursed werewolf is forced into its selected form, free.
 local function forceCrinosShift(p, d, now)
     d.crinosCountdownAt = nil
     local seconds = WTAGarou.Rage.FORCE_CRINOS_CHANNEL or 0.25
-    d.pendingForm      = "Crinos"
+    -- 0.5.5: every cursed change is a static channel (2 s), long enough for
+    -- the bone and voice cues to play.
+    if d.cursedActive then seconds = WTAGarou.Cursed.SHIFT_SECONDS or 2 end
+    local target = d.cursedActive and WTAGarou.CursedForm(d) or "Crinos"
+    d.pendingForm      = target
     d.pendingFrom      = d.form
-    d.pendingCost      = WTAGarou.GetForm("Crinos").rageCost or 0
+    d.pendingCost      = d.cursedActive and 0 or (WTAGarou.GetForm("Crinos").rageCost or 0)
     d.pendingForced    = true
     d.pendingExpiresAt = now + 6
-    print("[WTAGarou][Rage] full Rage held; forcing Crinos")
+    print("[WTAGarou][Rage] full Rage held; forcing " .. target .. (d.cursedActive and " (cursed)" or ""))
     sendTo(p, "TransformAccepted",
-        { form = "Crinos", seconds = seconds, previousForm = d.form, forced = true })
+        { form = target, seconds = seconds, previousForm = d.form, forced = true })
 end
 
 -- 0.4.21: the Resist cycle. d.resists counts successful Resists since Rage
@@ -407,7 +423,9 @@ end
 local function updateCrinosCountdown(p, d, now)
     local R = WTAGarou.Rage
     local below = R.FORCE_CRINOS_CANCEL_BELOW or 95
-    if d.form == "Crinos" or d.pendingForced then
+    -- 0.5.4: a cursed werewolf in any wolf form is already taken.
+    if d.form == "Crinos" or d.pendingForced
+        or (d.cursedActive and d.form ~= nil and d.form ~= "Homid") then
         if d.crinosCountdownAt then
             d.crinosCountdownAt = nil
             sendTo(p, "CrinosCountdownCancelled", { reason = "in_crinos" })
@@ -559,32 +577,55 @@ WTAGarou.SpendEndurance = spendEndurance
 -- while Rage was climbing. Returns true when the revert fired.
 function WTAGarou.DepletedCheck(p, d, now)
     local R = WTAGarou.Rage
-    if d.form == WTAGarou.BaseForm(d) or d.rage >= (R.DEPLETED_BELOW or 0.000001) then
+    local base = WTAGarou.BaseForm(d)
+    if d.form == base then
+        d.depletedSince = nil
+        return false
+    end
+    -- 0.5.5 / 0.5.8: once a 0-Rage return channel is in flight, hold it until
+    -- the client confirms or until its reservation expires (instant fallback).
+    if d.pendingForced and d.pendingForm == base then
+        if now <= (d.pendingExpiresAt or 0) then return true end
+        print("[WTAGarou][Rage] return channel was never confirmed; reverting at once")
+        d.rage = 0
+        d.depletedSince = nil
+        forceDepletedShift(p, d, now)
+        return true
+    end
+    if d.rage >= (R.DEPLETED_BELOW or 0.000001) then
         d.depletedSince = nil
         return false
     end
     local hold = tonumber(R.DEPLETED_HOLD_S) or 0
     d.depletedSince = d.depletedSince or now
     if (now - d.depletedSince) < hold or (now - (d.formChangedAt or 0)) < hold then return false end
+    -- 0.5.5 / 0.5.8: both cursed and born werewolves channel back to their
+    -- Origin form over 2 s by default (Cursed.SHIFT_SECONDS / Rage.DEPLETED_SHIFT_SECONDS).
+    local seconds = d.cursedActive and (WTAGarou.Cursed.SHIFT_SECONDS or 2)
+        or tonumber(R.DEPLETED_SHIFT_SECONDS)
+    if seconds == nil then seconds = 2 end
+    if seconds > 0 then
+        if d.pendingForced then return false end   -- a forced change is already in flight
+        d.rage = 0
+        d.pendingForm, d.pendingFrom, d.pendingCost = base, d.form, 0
+        d.pendingForced = true
+        d.pendingExpiresAt = now + math.ceil(seconds) + 5
+        print("[WTAGarou][Rage] " .. tostring(d.form) .. " depleted; channelling back to "
+            .. base .. (d.cursedActive and " (cursed)" or ""))
+        sendTo(p, "TransformAccepted", { form = base, seconds = seconds, previousForm = d.form,
+            forced = true, reason = "rage_depleted" })
+        return true
+    end
     d.rage = 0
     d.depletedSince = nil
     forceDepletedShift(p, d, now)
     return true
 end
 
-local function rageTick(p, d, now)
+-- Crinos passive drain with its escalation clock (0.5.4: shared with the
+-- cursed tick). Returns the per-second rate for this tick.
+local function crinosDrainTick(p, d, dt)
     local R = WTAGarou.Rage
-    if WTAGarou.UpdateMoonExposure then WTAGarou.UpdateMoonExposure(p, d) end
-    local dt = now - (d.lastRageTickAt or now)
-    d.lastRageTickAt = now
-    if dt <= 0 then return end
-    dt = math.min(dt, 2.0)
-
-    -- Check before positive moodles can rescue a form that already hit zero.
-    if WTAGarou.DepletedCheck(p, d, now) then return end
-
-    -- Base form drain: only Crinos has a non-zero passive rate (burns 1/s;
-    -- 0.4.39: half that for the Berserker breed).
     local regen = (R.REGEN_PER_SECOND or {})[d.form] or 0
     if d.form == "Crinos" then
         -- 0.4.69: the drain escalates with time held (see CRINOS_ESCALATION);
@@ -604,6 +645,142 @@ local function rageTick(p, d, now)
     elseif d.crinosHeldSeconds or d.crinosEscalationSteps then
         d.crinosHeldSeconds, d.crinosEscalationSteps = nil, nil
     end
+    return regen
+end
+
+-- ---------------------------------------------------------------------------
+-- 0.5.5: Rage follows the game clock. Rates are per second of game play at
+-- normal speed, so fast-forward and sleep speed Rage up by the same factor
+-- (getGameTime():getTrueMultiplier(), the speed-control multiplier) and a
+-- paused game moves no Rage at all. While paused, the real-time timers
+-- (countdown, hidden rest, dry-revert hold, reservation expiry) are pushed
+-- forward by the paused time so nothing fires or expires during a pause, and
+-- the client is re-sent the countdown on unpause. A missing API (tests, an
+-- older build) falls back to the old real-time step.
+-- ---------------------------------------------------------------------------
+WTAGarou.RAGE_STEP_MAX_REAL = 2.0     -- longest real gap one tick may count
+WTAGarou.RAGE_STEP_MAX_SCALED = 60.0  -- longest game-speed step (deep sleep)
+
+local function gamePaused(d, gt)
+    local paused = false
+    local server = isServer and isServer() or false
+    if not server and UIManager and UIManager.getSpeedControls then
+        pcall(function()
+            local sc = UIManager.getSpeedControls()
+            if sc and sc:getCurrentGameSpeed() == 0 then paused = true end
+        end)
+    end
+    local hours = nil
+    pcall(function() hours = gt:getWorldAgeHours() end)
+    hours = tonumber(hours)
+    if hours then
+        if d.rageWorldHours and hours <= d.rageWorldHours then paused = true end
+        d.rageWorldHours = hours
+    end
+    return paused
+end
+
+function WTAGarou.RageTimeScale()
+    local mult = 1
+    pcall(function() mult = tonumber(getGameTime():getTrueMultiplier()) or 1 end)
+    if mult ~= mult or mult < 0 then mult = 1 end
+    return mult
+end
+
+function WTAGarou.RageStep(p, d, now)
+    local realDt = now - (d.lastRageTickAt or now)
+    d.lastRageTickAt = now
+    if realDt <= 0 then return 0, false end
+    realDt = math.min(realDt, WTAGarou.RAGE_STEP_MAX_REAL)
+    local gt = nil
+    pcall(function() gt = getGameTime() end)
+    if not gt or not gt.getTrueMultiplier then return realDt, false end
+    if gamePaused(d, gt) then
+        for _, k in ipairs({ "crinosCountdownAt", "resistRestUntil", "depletedSince",
+                "formChangedAt", "pendingExpiresAt" }) do
+            if tonumber(d[k]) then d[k] = d[k] + realDt end
+        end
+        d.ragePaused = true
+        return 0, true
+    end
+    if d.ragePaused then
+        d.ragePaused = nil
+        if d.crinosCountdownAt then
+            local total = d.crinosCountdownSeconds or WTAGarou.Rage.FORCE_CRINOS_SECONDS or 10
+            local left = math.max(0, total - (now - d.crinosCountdownAt))
+            sendTo(p, "CrinosCountdown", { seconds = left, resists = d.resists or 0, resumed = true })
+        end
+    end
+    return math.min(realDt * WTAGarou.RageTimeScale(), WTAGarou.RAGE_STEP_MAX_SCALED), false
+end
+
+-- 0.5.4: the cursed werewolf. Moonlight is the only Rage source (exposure
+-- with no daylight share, times the infection progress); the wolf forms
+-- drain; full Rage starts the same countdown and Resist as Garou, ending in
+-- the selected form. No moodle, contentment, damage, hit or howl Rage.
+local function cursedRageTick(p, d, now)
+    local C = WTAGarou.Cursed
+    local exposure = WTAGarou.MoonLightExposure and WTAGarou.MoonLightExposure(p, C.DAY_SHARE or 0) or 0
+    d.moonExposure = exposure
+    local dt, paused = WTAGarou.RageStep(p, d, now)
+    if paused or dt <= 0 then return end
+    if WTAGarou.DepletedCheck(p, d, now) then return end
+    local hours = 0
+    pcall(function() hours = getGameTime():getWorldAgeHours() end)
+    local progress = WTAGarou.LycanProgress(d, hours)
+    d.lycanProgress = progress
+    if progress >= 1 and WTAGarou.LycanHidden(p) and WTAGarou.Lycanthropy and WTAGarou.Lycanthropy.reveal then
+        WTAGarou.Lycanthropy.reveal(p, d, "infection_complete")
+    end
+    local crinos = nil
+    if d.form == "Crinos" then crinos = crinosDrainTick(p, d, dt)
+    elseif d.crinosHeldSeconds or d.crinosEscalationSteps then
+        d.crinosHeldSeconds, d.crinosEscalationSteps = nil, nil
+    end
+    local level = WTAGarou.ResolveLevelOf and WTAGarou.ResolveLevelOf(p) or 0
+    local perSecond = WTAGarou.CursedRagePerSecond(d.form, exposure, progress, level, crinos)
+    -- 0.5.5: out of the moon, human-form Rage comes back down.
+    local descent = WTAGarou.CursedDescentPerSecond(d, exposure, dt)
+    if d.form == "Homid" or d.form == nil then perSecond = perSecond + descent end
+    d.bracketStacks = 0
+    if perSecond ~= 0 then WTAGarou.AddRage(p, perSecond * dt) end
+    if WTAGarou.DepletedCheck(p, d, now) then return end
+    updateCrinosCountdown(p, d, now)
+end
+WTAGarou.CursedRageTick = cursedRageTick
+
+-- First tick as a cursed werewolf: human Origin, Rage from zero.
+local function cursedInit(p, d)
+    if d.cursedInit then return end
+    d.cursedInit = true
+    d.trueForm = "Homid"
+    d.rage = 0
+    d.isFrenzied = false
+    if not WTAGarou.Cursed.FORMS[d.cursedForm] then d.cursedForm = WTAGarou.Cursed.DEFAULT_FORM end
+    print("[WTAGarou][Cursed] cursed werewolf set up: Rage 0, Origin human, forced form " .. tostring(d.cursedForm))
+end
+WTAGarou.CursedInit = cursedInit
+
+-- 0.5.4: damage taken, hits landed and howls move Garou Rage only.
+local function situationalRage(p, amount)
+    if WTAGarou.IsCursed and WTAGarou.IsCursed(p) then return end
+    WTAGarou.AddRage(p, amount)
+end
+WTAGarou.SituationalRage = situationalRage
+
+local function rageTick(p, d, now)
+    local R = WTAGarou.Rage
+    if d.cursedActive then return cursedRageTick(p, d, now) end
+    if WTAGarou.UpdateMoonExposure then WTAGarou.UpdateMoonExposure(p, d) end
+    local dt, paused = WTAGarou.RageStep(p, d, now)
+    if paused or dt <= 0 then return end
+
+    -- Check before positive moodles can rescue a form that already hit zero.
+    if WTAGarou.DepletedCheck(p, d, now) then return end
+
+    -- Base form drain: only Crinos has a non-zero passive rate (burns 1/s;
+    -- 0.4.39: half that for the Berserker breed).
+    local regen = crinosDrainTick(p, d, dt)
     -- 0.4.63: the passive rate, the negative-moodle pressure and the sad
     -- drain are summed and applied ONCE. Applying them one after another
     -- clamped the positive part at 100 and then let the sad drain pull the
@@ -723,10 +900,27 @@ WTAGarou.ClearHumanState = clearHumanState
 local function rageUpdate(p)
     if not p or p:isDead() then return end
     local d = WTAGarou.GetData(p)
-    if not WTAGarou.HasGarouTrait(p) then clearHumanState(p, d); return end
     local now = WTAGarou.NowSeconds()
-    if (now - (d.lastRageUpdateAt or 0)) < RAGE_TICK_SECONDS then return end
+    local throttled = (now - (d.lastRageUpdateAt or 0)) < RAGE_TICK_SECONDS
+    if not WTAGarou.HasGarouTrait(p) then
+        d.cursedActive = false
+        clearHumanState(p, d)
+        -- 0.5.6: calculate nighttime moon exposure for every living player
+        -- regardless of werewolf status, and check Selene's pact for humans.
+        if not throttled then
+            d.lastRageUpdateAt = now
+            if WTAGarou.UpdateNightMoonExposure then WTAGarou.UpdateNightMoonExposure(p, d) end
+            if WTAGarou.Lycanthropy and WTAGarou.Lycanthropy.pactTick then
+                WTAGarou.Lycanthropy.pactTick(p, d, now)
+            end
+        end
+        return
+    end
+    d.cursedActive = WTAGarou.IsCursed and WTAGarou.IsCursed(p) or false
+    if d.cursedActive then cursedInit(p, d) end
+    if throttled then return end
     d.lastRageUpdateAt = now
+    if WTAGarou.UpdateNightMoonExposure then WTAGarou.UpdateNightMoonExposure(p, d) end
     if not rageTickAlive then
         rageTickAlive = true
         print(string.format("[WTAGarou][Rage] engine alive: form=%s rage=%.1f regen/s=%s",
@@ -828,7 +1022,7 @@ function WTAGarou.BodySweep(player, d, now)
     if prev and hp < prev then
         local taken = prev - hp
         local reduc = player:getModData().WTAGarou_ArmorReduction or 0
-        WTAGarou.AddRage(player, WTAGarou.Rage.ON_DAMAGE_TAKEN * taken * (1 - reduc))
+        situationalRage(player, WTAGarou.Rage.ON_DAMAGE_TAKEN * taken * (1 - reduc))
     end
     lastHealth[id] = hp
     -- 0.4.82: the vanilla barefoot scratch loop runs on the server in
@@ -901,7 +1095,7 @@ Events.OnHitZombie.Add(function(zombie, attacker, bodyPart, weapon)
     if not attacker then return end
     if instanceof(attacker, "IsoPlayer") then
         -- 0.4.70: flat cost per landed hit, whatever the damage.
-        WTAGarou.AddRage(attacker, WTAGarou.Rage.ON_HIT_DEALT or 0)
+        situationalRage(attacker, WTAGarou.Rage.ON_HIT_DEALT or 0)
         applyMeleeSurplus(attacker, zombie, weapon)
     end
 end)
@@ -909,11 +1103,11 @@ end)
 if Events.OnWeaponHitCharacter then
     Events.OnWeaponHitCharacter.Add(function(attacker, target, weapon, damage)
         if attacker and instanceof(attacker, "IsoPlayer") then
-            WTAGarou.AddRage(attacker, WTAGarou.Rage.ON_HIT_DEALT or 0)
+            situationalRage(attacker, WTAGarou.Rage.ON_HIT_DEALT or 0)
         end
         if target and instanceof(target, "IsoPlayer") then
             local reduc = target:getModData().WTAGarou_ArmorReduction or 0
-            WTAGarou.AddRage(target, WTAGarou.Rage.ON_DAMAGE_TAKEN * (damage or 1) * (1 - reduc))
+            situationalRage(target, WTAGarou.Rage.ON_DAMAGE_TAKEN * (damage or 1) * (1 - reduc))
         end
     end)
 end
@@ -934,7 +1128,7 @@ Events.OnPlayerUpdate.Add(function(player)
     if prev and hp < prev then
         local taken = prev - hp
         local reduc = player:getModData().WTAGarou_ArmorReduction or 0
-        WTAGarou.AddRage(player, WTAGarou.Rage.ON_DAMAGE_TAKEN * taken * (1 - reduc))
+        situationalRage(player, WTAGarou.Rage.ON_DAMAGE_TAKEN * taken * (1 - reduc))
         if reduc > 0 and bd and bd.setOverallBodyHealth then
             local restored = taken * reduc
             pcall(function() bd:setOverallBodyHealth(hp + restored) end)
@@ -1349,10 +1543,25 @@ local function handleClientCommand(module, command, player, args)
         if not WTAGarou.IsValidForm(target) then
             sendTo(player, "TransformDenied", { reason = "invalid_form" }); return
         end
+        -- 0.5.4: a cursed werewolf never shifts at will. The button only
+        -- picks the form the curse forces at full Rage.
+        if WTAGarou.IsCursed(player) then
+            if not WTAGarou.Cursed.FORMS[target] then
+                sendTo(player, "TransformDenied", { reason = "cursed_form_unavailable" }); return
+            end
+            d.cursedForm = target
+            print("[WTAGarou][Cursed] forced form selected: " .. target)
+            sendTo(player, "CursedFormSelected", { form = target })
+            sendTo(player, "RageSync", rageSyncArgs(d))
+            return
+        end
         if d.form == target then
             sendTo(player, "TransformDenied", { reason = "already_in_form" }); return
         end
         local now = getTimestamp()
+        if d.pendingForced and now <= (d.pendingExpiresAt or 0) then
+            sendTo(player, "TransformDenied", { reason = "forced_shift_active" }); return
+        end
         if (now - (d.formChangedAt or 0)) < WTAGarou.TransformTime.COOLDOWN then
             sendTo(player, "TransformDenied", { reason = "cooldown" }); return
         end
@@ -1421,13 +1630,18 @@ local function handleClientCommand(module, command, player, args)
         WTAGarou.AddRage(player, -(d.pendingCost or 0))
         d.form          = target
         d.formChangedAt = now
-        d.isFrenzied    = forced
+        d.isFrenzied    = forced and target ~= WTAGarou.BaseForm(d)   -- 0.5.5: a forced return is no frenzy
         d.crinosCountdownAt = nil
+        if target == WTAGarou.BaseForm(d) then d.depletedSince = nil end
         d.pendingForm, d.pendingFrom, d.pendingCost, d.pendingExpiresAt, d.pendingForced = nil, nil, nil, nil, nil
         applyFormBuffs(player)
 
         sendTo(player, "TransformCompleted", { form = target, previousForm = previousForm, forced = forced,
             strip = serverStrip(player, target, forced) })
+        -- 0.5.4: the first forced change brings a hidden curse to light.
+        if forced and WTAGarou.LycanHidden(player) and WTAGarou.Lycanthropy and WTAGarou.Lycanthropy.reveal then
+            WTAGarou.Lycanthropy.reveal(player, d, "first_change")
+        end
         sendTo(player, "RageSync", rageSyncArgs(d))
         completedShiftEffects(player,previousForm,target,forced)
         -- 0.5.0: a small Resolve reward for a COMPLETED voluntary shift, at
@@ -1521,7 +1735,8 @@ local function handleClientCommand(module, command, player, args)
 
         -- Reaching 50 intentionally does NOT terminate the action. This keeps
         -- the howl available for role-play until the player cancels or runs.
-        if math.abs(delta) > 0.001 then
+        -- 0.5.4: a cursed howl is sound only.
+        if math.abs(delta) > 0.001 and not WTAGarou.IsCursed(player) then
             local pull = math.min(amount, math.abs(delta))
             WTAGarou.AddRage(player, delta > 0 and pull or -pull)
         end

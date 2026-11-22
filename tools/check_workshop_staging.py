@@ -101,6 +101,8 @@ try:
         warn("no workshop/ZBS_PUBLIC_KEY.txt: jar ships UNSIGNED (ZombieBuddy asks every user to approve; run tools/sign_jar_zbs.py keygen + sign)")
     elif not jar.is_file():
         warn(f"jar missing at {jar}")
+    elif not Path(str(jar) + ".zbs").is_file():
+        warn("ZBS sidecar missing: jar ships UNSIGNED (ZombieBuddy prompts each player to Allow; optional: tools/sign_jar_zbs.py sign)")
     else:
         okz, msg = _zbs.verify_sidecar(jar, pub.read_text().strip())
         (ok if okz else fail)("ZBS " + msg)

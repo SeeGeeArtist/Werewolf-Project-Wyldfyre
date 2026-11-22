@@ -7,6 +7,13 @@ import net.bytebuddy.agent.ByteBuddyAgent;
 
 public class CrinosCosmeticsTest {
     static int checks;
+    public static class MockMatrix {
+        public int transposes;
+        public float scale,tx,ty,tz;
+        public void transpose() { transposes++; }
+        public void scaleLocal(float s) { scale=s; }
+        public void translateLocal(float x,float y,float z) { tx=x; ty=y; tz=z; }
+    }
     static void check(boolean b,String why) { checks++; if(!b) throw new AssertionError(why); }
     public static class Character extends zombie.characters.IsoGameCharacter {
         public int resets,textureRefreshes;
@@ -35,9 +42,31 @@ public class CrinosCosmeticsTest {
         public ModelInstance modelInstance;
         public CharacterMask mask=new CharacterMask();
         public String maskFolder="media/textures/Body/Masks",baseTexture="native";
+        public float[] blood={.4f,.7f},dirt={.2f,.5f};
     }
     public static class Creator {
+        public static class Pool {
+            public ItemData alloc() {
+                ItemData d=new ItemData();
+                // Simulate dirty pooled fields so tests catch any unreset field.
+                d.hue=.9f; d.decalTexture="stale"; d.basicPatches[0]=1f; d.denimPatches[1]=1f; d.leatherPatches[0]=1f;
+                return d;
+            }
+        }
+        public static class ItemData {
+            static final Pool pool=new Pool();
+            public ModelInstance modelInstance;
+            public final CharacterMask mask=new CharacterMask();
+            public String maskFolder,baseTexture,decalTexture;
+            public int category=-1;
+            public Object tint;
+            public float hue;
+            public final float[] blood=new float[2],dirt=new float[2];
+            public final float[] basicPatches=new float[2],denimPatches=new float[2],leatherPatches=new float[2];
+            public final float[] hole=new float[2];
+        }
         public Data chrData=new Data();
+        public List<Object> itemData=new ArrayList<>();
         public List<Object> texturesNotReady=new ArrayList<>();
         public boolean[] holeMask={true,true};
         public void init(Object a) {}
@@ -218,6 +247,104 @@ public class CrinosCosmeticsTest {
         Creator ot=new Creator(); ot.chrData.modelInstance=os.model; ot.init(o);
         check(os.sub.size()==1 && ot.chrData.mask.isPartVisible(CharacterMask.Part.LeftLeg) && ot.chrData.maskFolder.equals("media/textures/Body/Masks"),
                 "head-only profile: human legs and vanilla masks");
+        // 0.5.7: Berzerker human legs + tail ("", tail) and Glabro wolf head ("", "") via setCrinosCosmeticsParts
+        Character humanLegsTail=new Character();
+        check(WTAGarouJava.setCrinosCosmeticsParts(humanLegsTail,true,body,head,"",tail).equals("crinos"),"human legs + tail profile ready");
+        Slot hts=new Slot(); pop.populateCharacterModelSlot(humanLegsTail,hts);
+        Creator htt=new Creator(); htt.chrData.modelInstance=hts.model; htt.init(humanLegsTail);
+        check(hts.sub.size()==2 && htt.chrData.mask.isPartVisible(CharacterMask.Part.LeftLeg)
+                && htt.chrData.mask.isPartVisible(CharacterMask.Part.LeftFoot)
+                && wear.addClothingItem(humanLegsTail,hts,new ItemVisual("Base:Shoes"),null)!=null,
+                "human legs + tail mounts head and tail only, keeps human legs and shoes visible");
+        Character glabroWolf=new Character();
+        check(WTAGarouJava.setCrinosCosmeticsParts(glabroWolf,true,body,head,"","").equals("crinos"),"Glabro wolf-head profile ready");
+        Slot gws=new Slot(); pop.populateCharacterModelSlot(glabroWolf,gws);
+        Creator gwt=new Creator(); gwt.chrData.modelInstance=gws.model; gwt.init(glabroWolf);
+        check(gws.sub.size()==1 && !gwt.chrData.mask.head && gwt.chrData.mask.isPartVisible(CharacterMask.Part.LeftLeg)
+                && wear.addClothingItem(glabroWolf,gws,new ItemVisual("Base:Shoes"),null)!=null,
+                "Glabro wolf-head profile mounts head only, culls human head, keeps human legs and shoes");
+        check(((ModelInstance)gws.sub.get(0)).scale==.6f && CrinosCosmetics.headScaleOnBody(gws.model)==.6f,
+                "6-arg parts overload preserves default 0.6 head scale");
+        // 0.5.85: per-form head + headwear scale via setCrinosCosmeticsScaled
+        int resetsBeforeScale=glabroWolf.resets;
+        check(WTAGarouJava.setCrinosCosmeticsScaled(glabroWolf,true,body,head,"","",.72).equals("crinos")
+                && glabroWolf.resets==resetsBeforeScale+1,
+                "changing wolfHeadScale schedules a model rebuild");
+        check(WTAGarouJava.setCrinosCosmeticsScaled(glabroWolf,true,body,head,"","",.72).equals("crinos")
+                && glabroWolf.resets==resetsBeforeScale+1,
+                "same wolfHeadScale is idempotent");
+        Slot gwsScaled=new Slot(); pop.populateCharacterModelSlot(glabroWolf,gwsScaled);
+        check(Math.abs(((ModelInstance)gwsScaled.sub.get(0)).scale-.72f)<.0001f
+                && Math.abs(CrinosCosmetics.headScaleOnBody(gwsScaled.model)-.72f)<.0001f,
+                "Glabro wolf head and body headwear scale match configured 0.72");
+        check(CrinosCosmetics.clampHeadScale(Double.NaN)==.6f && CrinosCosmetics.clampHeadScale(0)==.6f
+                && CrinosCosmetics.clampHeadScale(.05)==.2f && CrinosCosmetics.clampHeadScale(5.0)==2.0f,
+                "head scale clamps invalid/out-of-range inputs safely");
+        // 0.5.85: Human-head Glabro (head == "") keeps vanilla human skin + head while
+        // compositing the coat's CrinosBody_*.png fur layer via itemData over skin and under clothes.
+        check(CrinosCosmetics.set(b,true,body,"").equals("failed")
+                && WTAGarouJava.setCrinosCosmeticsParts(b,true,body,"","","").equals("failed"),
+                "legacy 4-arg and 6-arg overloads still reject empty head");
+        Character glabroHuman=new Character();
+        ModelManager.instance.crinosHead.mesh.ready=false; // Human-head Glabro must not wait on wolf head mesh
+        check(WTAGarouJava.setCrinosCosmeticsScaled(glabroHuman,true,body,"","","",.62).equals("crinos")
+                && glabroHuman.resets==1,
+                "Human-head Glabro activates without waiting for wolf-head mesh");
+        ModelManager.instance.crinosHead.mesh.ready=true;
+        int hairsBeforeGlabro=pop.hairs;
+        Slot ghs=new Slot(); pop.populateCharacterModelSlot(glabroHuman,ghs);
+        check(ghs.sub.isEmpty() && ghs.model.sub.isEmpty() && pop.hairs==hairsBeforeGlabro+1,
+                "Human-head Glabro mounts no wolf head and keeps human hair");
+        check(CrinosCosmetics.ownsBody(ghs.model) && !CrinosCosmetics.headOnBody(ghs.model)
+                && !CrinosCosmetics.hasHead(ghs),
+                "body is owned for fur compositor, but headOnBody/hasHead stay false");
+        ModelInstance hat=new ModelInstance(); hat.parent=ghs.model; hat.parentBoneName="Bip01_Head";
+        ModelManager.TestModel staticHat=new ModelManager.TestModel(); staticHat.isStatic=true;
+        hat.model=staticHat; hat.itemVisual=new ItemVisual("Base:Hat");
+        check(!CrinosHeadwear.eligible(hat,ghs.model),"Human-head Glabro hats stay 1.0x");
+        Creator ght=new Creator(); ght.chrData.modelInstance=ghs.model;
+        Creator.ItemData shirtLayer=new Creator.ItemData(); shirtLayer.baseTexture="shirt";
+        ght.itemData.add(shirtLayer);
+        ght.holeMask=new boolean[]{true,true};
+        Texture.mask.ready=false;
+        ght.init(glabroHuman);
+        ght.init(glabroHuman,null,null); // nested init must remain idempotent
+        Texture.mask.ready=true;
+        check(ght.chrData.baseTexture.equals("native"),
+                "Human-head Glabro preserves vanilla human skin in chrData.baseTexture");
+        check(ght.chrData.mask.head && ght.chrData.mask.chest && !ght.chrData.mask.dress
+                && ght.chrData.mask.isPartVisible(CharacterMask.Part.LeftLeg),
+                "Human-head Glabro keeps Head and human legs visible while hiding Dress");
+        check(ght.holeMask[0] && ght.holeMask[1],"Human-head Glabro does not clear Head holeMask");
+        check(ght.itemData.size()==2 && ght.itemData.get(0)==shirtLayer,
+                "fur overlay appended once at end of itemData (renders first over skin, below shirt); nested init idempotent");
+        Creator.ItemData fur=(Creator.ItemData)ght.itemData.get(1);
+        check(fur.modelInstance==null && fur.category==0
+                && ("media/textures/Body/"+body+".png").equals(fur.baseTexture)
+                && fur.tint==zombie.core.ImmutableColor.white && fur.hue==0f && fur.decalTexture==null,
+                "fur ItemData configured as untinted body overlay");
+        check(fur.mask.head && fur.mask.chest && !fur.mask.dress,"fur ItemData copies chrData mask");
+        check(fur.blood[0]==0f && Math.abs(fur.blood[1]-.7f)<.0001f
+                && fur.dirt[0]==0f && Math.abs(fur.dirt[1]-.5f)<.0001f,
+                "fur ItemData copies body blood/dirt while zeroing Head blood/dirt");
+        check(fur.hole[0]==-1f && fur.hole[1]==-1f
+                && fur.basicPatches[0]==0f && fur.denimPatches[1]==0f && fur.leatherPatches[0]==0f,
+                "fur ItemData unmasks clothing holes (-1f) and clears pooled patch state");
+        // Live toggle Human-head Glabro -> Wolf-head Glabro -> Homid
+        check(WTAGarouJava.setCrinosCosmeticsScaled(glabroHuman,true,body,head,"","",.62).equals("crinos")
+                && glabroHuman.resets==2,"toggling Near-Human Head to Wolf head rebuilds model");
+        Slot ghsWolf=new Slot(); pop.populateCharacterModelSlot(glabroHuman,ghsWolf);
+        check(ghsWolf.sub.size()==1 && CrinosCosmetics.headOnBody(ghsWolf.model),"Wolf head now mounted");
+        check(WTAGarouJava.setCrinosCosmeticsScaled(glabroHuman,false,body,"","","",.62).equals("human")
+                && glabroHuman.resets==3,"reverting to Homid clears Glabro profile");
+        MockMatrix mockMat=new MockMatrix();
+        CrinosHeadwear.contract(mockMat,1f,2f,3f,.72f);
+        check(mockMat.transposes==2 && Math.abs(mockMat.scale-.72f)<.0001f
+                && Math.abs(mockMat.tx-.28f)<.0001f && Math.abs(mockMat.ty-.56f)<.0001f && Math.abs(mockMat.tz-.84f)<.0001f,
+                "5-arg CrinosHeadwear.contract contracts around Bip01_Head by custom headScale");
+        CrinosHeadwear.contract(mockMat,1f,2f,3f);
+        check(Math.abs(mockMat.scale-.6f)<.0001f && Math.abs(mockMat.tx-.4f)<.0001f,
+                "4-arg CrinosHeadwear.contract preserves 0.6 default");
         check(CrinosCosmetics.preloadParts(legs,tail,false).equals("ready") && CrinosCosmetics.preloadParts("bad",null,false).equals("failed"),"preloadParts answers");
         CrinosCosmetics.set(l,false,body,head);
         check(wear.addClothingItem(l,ls,new ItemVisual("Base:Shoes"),null)!=null,"shoes mesh returns once the legs are gone");

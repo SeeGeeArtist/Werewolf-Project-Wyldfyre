@@ -26,6 +26,8 @@ function Sync.collect()
                 wolfCoat=WTAGarou.ValidWolfCoat(d.wolfCoat) and d.wolfCoat or "default",
                 wolfGearVariant=WTAGarou.WolfGearKey(d.wolfGearVariant),
                 crinosTail=WTAGarou.CrinosTailOn(d.crinosTail),
+                crinosLegs=WTAGarou.CrinosLegsOn(d.crinosLegs),
+                glabroHead=WTAGarou.GlabroHeadOn(d.glabroHead),
                 shift=WTAGarou.ShiftVisualServer.sample(player),
             }
         end
@@ -51,6 +53,8 @@ function Sync.tick()
                     or row.garou ~= old.garou or row.alive ~= old.alive or row.wolfCoat ~= old.wolfCoat
                     or row.wolfGearVariant ~= old.wolfGearVariant
                     or row.crinosTail ~= old.crinosTail
+                    or row.crinosLegs ~= old.crinosLegs
+                    or row.glabroHead ~= old.glabroHead
                     or (row.shift and row.shift.token) ~= (old.shift and old.shift.token)
                     or (row.shift and row.shift.revision) ~= (old.shift and old.shift.revision) then
                 changed = true; break

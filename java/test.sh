@@ -28,6 +28,7 @@ java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" NitrateHeatTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" BulkFormTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" SilverBurnTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" CrinosCosmeticsTest
+java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" ShiftGoreTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" CrinosFaceVisualsTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" CrinosHeadCullTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" SilverHitTest

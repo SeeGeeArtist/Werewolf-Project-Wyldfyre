@@ -12,6 +12,12 @@ require "keyBinding"
 require "WTAGarouLocalPlayers"
 
 WTAGarou = WTAGarou or {}
+
+-- 0.5.4: werewolf UI only for a known werewolf (a hidden cursed bite shows nothing).
+local function showWerewolfUI(player)
+    if WTAGarou.ShowWerewolfUI then return WTAGarou.ShowWerewolfUI(player) end
+    return not WTAGarou.HasGarouTrait or WTAGarou.HasGarouTrait(player)
+end
 WTAGarou.HUD = WTAGarou.HUD or {}
 WTAGarou.HUD.instances = WTAGarou.HUD.instances or setmetatable({}, {__mode="k"})
 local initialized = setmetatable({}, {__mode="k"})
@@ -253,8 +259,11 @@ function WTAGarou.HUD.arrowPlacement(bar, rage, rageMax, dir)
 end
 
 function WTAGarouHUD:drawRageMarkers(d, bar, rage, rageMax)
+    -- 0.5.4: a cursed werewolf has no baseline or bracket. 0.5.5: it keeps
+    -- the rising/falling arrow.
+    local cursed = self.player and WTAGarou.IsCursed and WTAGarou.IsCursed(self.player) or false
     local B, M = WTAGarou.HUD.BRACKET_RGB, WTAGarou.HUD.MARKER_RGB
-    local baseline = WTAGarou.BaselineRage and WTAGarou.BaselineRage(d) or nil
+    local baseline = (not cursed) and WTAGarou.BaselineRage and WTAGarou.BaselineRage(d) or nil
     if baseline then
         local effective = WTAGarou.EffectiveBaselineRage and WTAGarou.EffectiveBaselineRage(d) or baseline
         local g = WTAGarou.HUD.bracketGeometry(bar, effective, d.bracketHalfWidth, rageMax)
@@ -305,11 +314,13 @@ local DENIAL_TEXT = {
     not_enough_rage      = "Not enough Rage.",
     not_enough_rage_howl = "Not enough Rage to howl.",
     not_a_garou          = "You are not a werewolf.",
+    cursed_form_unavailable = "The curse has no use for that form.",
     no_reservation       = "The change slipped away from you.",
     reservation_expired  = "You held the change too long.",
     shift_interrupted    = "The change broke apart.",
     frenzy_forced        = "The Rage takes you!",
     rage_depleted        = "The Rage is spent. Your Origin form returns.",
+    cursed_rage_depleted = "The Rage is spent. The curse lets you go.",
     crinos_locked        = "The Rage will not let you go yet.",
     vehicle_blocked      = "You do not fit in there.",
     -- 0.4.58 paw guard (Hispo/Lupus)
@@ -329,13 +340,14 @@ WTAGarou.HUD.DENIAL_TEXT = DENIAL_TEXT
 -- default font, so any larger face overflows the box (the 0.4.12-0.4.14
 -- Crinos tooltip did exactly that).
 -- Strip tooltip: what a shift would do to worn clothes, per form.
-function WTAGarou.HUD.stripTooltip()
+-- 0.5.5: a cursed werewolf has no Glabro, so its version never names it.
+function WTAGarou.HUD.stripTooltip(cursed)
     local SS = WTAGarou.ShiftStrip or {}
     local function pts(f) return SS.damageFor and SS.damageFor(f) or 0 end
     return "Unequip every worn item a beast shift would tear off, one normal unequip per piece; "
         .. "nothing is damaged. Bags, jewellery, belts and held items always stay. <LINE> "
         .. WTAGarou.Rich.lead("Shifting instead:", "rage")
-        .. string.format("%s keeps everything on, undamaged; ", WTAGarou.DisplayName("Glabro"))
+        .. (cursed and "" or string.format("%s keeps everything on, undamaged; ", WTAGarou.DisplayName("Glabro")))
         .. string.format("%s -%d, %s -%d, %s -%d, all dropped. ", WTAGarou.DisplayName("Lupus"), pts("Lupus"),
             WTAGarou.DisplayName("Hispo"), pts("Hispo"), WTAGarou.DisplayName("Crinos"), pts("Crinos"))
         .. "Hats and masks drop undamaged. Dress puts the same pieces back on."
@@ -356,6 +368,53 @@ function WTAGarou.HUD.howlTooltip(data)
     return R.lead("Howl", "action") .. "Pulls Rage toward your current baseline of"
         .. R.kw(string.format("%g.", math.floor(base * 10 + 0.5) / 10), "rage")
         .. "Hold still while you howl; moving or Esc stops it."
+end
+
+-- 0.5.4: cursed werewolf tooltips. The form buttons only choose the form
+-- the curse forces at full Rage.
+-- 0.5.4: the cursed countdown ends in the selected form, not always Berzerker.
+function WTAGarou.HUD.resistTooltip(cursed, data)
+    local target = "Berzerker"
+    if cursed then
+        local D = WTAGarou.DisplayName or function(f) return f end
+        target = D(WTAGarou.CursedForm and WTAGarou.CursedForm(data) or "Crinos")
+    end
+    return "Resist the change <LINE> Stops the " .. target .. " countdown. Every Resist makes the next "
+        .. "countdown shorter (one second at a time, then ever smaller steps toward half a second) and the "
+        .. "urge returns after a hidden while as long as Rage stays over 95. Bind a key under Options > Key Bindings > [Werewolf]."
+end
+function WTAGarou.HUD.cursedFormTooltip(formName, data)
+    local R = WTAGarou.Rich
+    local name = WTAGarou.DisplayName(formName)
+    if formName == "Homid" then
+        return R.lead(name, "action") .. "The curse lets you go only when the Rage runs out."
+            .. " <LINE> " .. WTAGarou.HUD.cursedDescentLine(data)
+    end
+    local selected = WTAGarou.CursedForm and WTAGarou.CursedForm(data) == formName
+    local drain = formName == "Crinos" and "1 Rage/s, +1/s every 90 s held"
+        or string.format("%g Rage/s", -((WTAGarou.Cursed.DRAIN_PER_SECOND or {})[formName] or -1))
+    return R.lead(name, "action")
+        .. (selected and "Selected. " or "")
+        .. "Click to choose the form the curse forces at 100 Rage. You cannot change at will."
+        .. " <LINE> <RGB:1,0.6,0.6> Burns " .. drain .. "; back to human at 0."
+end
+-- 0.5.5: how human-form Rage comes back down, for the live descent mode.
+function WTAGarou.HUD.cursedDescentLine(data)
+    local C = WTAGarou.Cursed or {}
+    local D = C.DESCENT or {}
+    if C.DESCENT_MODE == "constant" then
+        return string.format("<RGB:0.6,1,0.6> In human form Rage always falls %g a second; moonlight outpaces it outside.",
+            tonumber(D.CONSTANT_PER_SECOND) or 0)
+    end
+    local now = (data and data.cursedDescending) and " Falling now." or ""
+    return string.format("<RGB:0.6,1,0.6> In human form Rage falls (up to %g a second) once you have been out of the moon"
+        .. " for %g seconds (moon exposure under %d in 100). %g seconds back in the moon stops it.%s",
+        tonumber(D.PER_SECOND) or 0, tonumber(D.DELAY_SECONDS) or 6,
+        math.floor((tonumber(D.EXPOSURE_BELOW) or 0.2) * 100 + 0.5), tonumber(D.HALT_SECONDS) or 2, now)
+end
+function WTAGarou.HUD.cursedHowlTooltip()
+    return WTAGarou.Rich.lead("Howl", "action") .. "Only a sound. The curse does not answer to it."
+        .. " Hold still while you howl; moving or Esc stops it."
 end
 
 function WTAGarou.HUD.formTooltip(formName, data)
@@ -455,7 +514,7 @@ function WTAGarouHUD:createChildren()
     self.stripBtn = ISButton:new(0, 0, 100, btnH, "Strip",
         self, function() if WTAGarou.RequestStrip then WTAGarou.RequestStrip(self.player) end end)
     self.stripBtn:initialise()
-    self.stripBtn:setTooltip(WTAGarou.HUD.stripTooltip())
+    self.stripBtn:setTooltip(WTAGarou.HUD.stripTooltip(self.player and WTAGarou.IsCursed and WTAGarou.IsCursed(self.player) or false))
     self:addChild(self.stripBtn)
 
     -- Dress (0.4.16): put back on the exact items Strip removed or a shift
@@ -477,9 +536,7 @@ function WTAGarouHUD:createChildren()
     self.resistBtn = ISButton:new(0, 0, 100, btnH, "Resist",
         self, function() if WTAGarou.RequestResist then WTAGarou.RequestResist(self.player) end end)
     self.resistBtn:initialise()
-    self.resistBtn:setTooltip("Resist the change <LINE> Stops the Berzerker countdown. Every Resist makes the next "
-        .. "countdown shorter (one second at a time, then ever smaller steps toward half a second) and the "
-        .. "urge returns after a hidden while as long as Rage stays over 95. Bind a key under Options > Key Bindings > [Werewolf].")
+    self.resistBtn:setTooltip(WTAGarou.HUD.resistTooltip(false))
     self:addChild(self.resistBtn)
 
     -- Guide (0.4.18): reopen the paged Werewolf Guide at any time.
@@ -522,8 +579,20 @@ function WTAGarouHUD:layout()
     local leftX, colW, rightX = WTAGarou.HUD.columns(w)
     local rowY = top + L.ROW_Y_OFFSET
     local function rowAt(row) return rowY + row * (L.BTN_H + L.GAP) end
-    for i, formName in ipairs(WTAGarou.FormOrder) do
-        placeButton((self.transformButtons or {})[formName], leftX, rowAt(i - 1), colW)
+    -- 0.5.4: no Near-Human row for a cursed werewolf (the row below is left empty).
+    local cursed = self.player and WTAGarou.IsCursed and WTAGarou.IsCursed(self.player) or false
+    self.layoutCursed = cursed
+    if self.stripBtn and self.stripBtn.setTooltip then self.stripBtn:setTooltip(WTAGarou.HUD.stripTooltip(cursed)) end
+    local row = 0
+    for _, formName in ipairs(WTAGarou.FormOrder) do
+        local b = (self.transformButtons or {})[formName]
+        local hidden = cursed and formName == "Glabro"
+        if b and b.setVisible then b:setVisible(not hidden) end
+        if b then b.hiddenForCursed = hidden or nil end
+        if not hidden then
+            placeButton(b, leftX, rowAt(row), colW)
+            row = row + 1
+        end
     end
     for i, b in ipairs(self.rightButtons or {}) do
         placeButton(b, rightX, rowAt(i - 1), colW)
@@ -818,20 +887,51 @@ function WTAGarouHUD:refresh()
     local player = self.player; if not player then return end
     local d = WTAGarou.GetData(player)
     local isGarou = WTAGarou.HasGarouTrait(player)
+    local cursed = WTAGarou.IsCursed and WTAGarou.IsCursed(player) or false
+    if (self.layoutCursed or false) ~= cursed and self.layout then self:layout() end
     local channelling = WTAGarou.IsChannelling and WTAGarou.IsChannelling(player)
     -- 0.4.39: tooltips depend on the breed, which arrives with RageSync.
     local tipKey = tostring(d.trueForm) .. "/" .. tostring(d.auspiceLocked == true and d.auspice or "-")
+        .. (cursed and ("/cursed/" .. tostring(WTAGarou.CursedForm(d)) .. "/" .. tostring(WTAGarou.Cursed.DESCENT_MODE)
+            .. "/" .. tostring(d.cursedDescending == true)) or "")
     for name, btn in pairs(self.transformButtons or {}) do
         -- Do not duplicate the server's Rage/cooldown validation with cached
         -- client data. This is deliberately identical to the radial's policy.
-        btn.enable = isGarou and not player:isDead()
-            and not channelling and d.form ~= name
+        if cursed then
+            -- 0.5.4: selection only; works in any form, even mid-change.
+            btn.enable = not player:isDead() and WTAGarou.Cursed.FORMS[name] == true
+            local selected = WTAGarou.CursedForm(d) == name
+            btn.selected = selected or nil
+            if selected then
+                btn.borderColor = { r = 1.0, g = 0.82, b = 0.30, a = 1 }
+            elseif name == "Crinos" then
+                btn.borderColor = { r = 0.85, g = 0.12, b = 0.12, a = 1 }
+            else
+                btn.borderColor = { r = 0.7, g = 0.7, b = 0.7, a = 0.4 }
+            end
+        else
+            btn.enable = isGarou and not player:isDead()
+                and not channelling and d.form ~= name
+            if btn.selected then
+                btn.selected = nil
+                btn.borderColor = name == "Crinos" and { r = 0.85, g = 0.12, b = 0.12, a = 1 }
+                    or { r = 0.7, g = 0.7, b = 0.7, a = 0.4 }
+            end
+        end
         if self.tooltipBreed ~= tipKey and btn.setTooltip then
-            btn:setTooltip(WTAGarou.HUD.formTooltip(name, d))
+            btn:setTooltip(cursed and WTAGarou.HUD.cursedFormTooltip(name, d) or WTAGarou.HUD.formTooltip(name, d))
         end
     end
+    if self.tooltipBreed ~= tipKey and self.resistBtn and self.resistBtn.setTooltip then
+        self.resistBtn:setTooltip(WTAGarou.HUD.resistTooltip(cursed, d))
+    end
     if self.tooltipBreed ~= tipKey and self.howlBtn and self.howlBtn.setTooltip then
-        self.howlBtn:setTooltip(WTAGarou.HUD.howlTooltip(d))
+        self.howlBtn:setTooltip(cursed and WTAGarou.HUD.cursedHowlTooltip() or WTAGarou.HUD.howlTooltip(d))
+    end
+    if self.tooltipBreed ~= tipKey and self.startupBtn and self.startupBtn.setTooltip then
+        self.startupBtn:setTooltip(WTAGarou.Rich.lead("Werewolf Startup", "action")
+            .. (cursed and "Coat (locked once confirmed), wolf gear colour and tail."
+                or "Origin, coat and baseline Rage (locked once confirmed), and the wolf gear colour."))
     end
     self.tooltipBreed = tipKey
     if self.howlBtn then
@@ -1092,7 +1192,7 @@ function WTAGarou.HUD.open(player)
     if player==WTAGarou.PrimaryLocalPlayer() then WTAGarou.HUD.instance=ui end
     ui:refresh()
     if not WTAGarou.HasGarouTrait(player) then
-        ui:pushNotice("Not Garou. Take the trait at creation.")
+        ui:pushNotice("Not a werewolf. Take a werewolf trait at creation.")
     end
     return ui
 end
@@ -1153,8 +1253,11 @@ Events.OnKeyPressed.Add(function(key)
     if not action then return end
     local player = WTAGarou.PrimaryLocalPlayer()
     if not player then return end
+    if not showWerewolfUI(player) then
+        if action == "toggle" and not WTAGarou.HasGarouTrait(player) then WTAGarou.HUD.toggle(player) end
+        return
+    end
     if action == "toggle" then WTAGarou.HUD.toggle(player); return end
-    if not WTAGarou.HasGarouTrait(player) then return end
     if action == "resist" and WTAGarou.RequestResist then WTAGarou.RequestResist(player) end
     if action == "strip"  and WTAGarou.RequestStrip  then WTAGarou.RequestStrip(player)  end
     if action == "dress"  and WTAGarou.RequestDress  then WTAGarou.RequestDress(player)  end
@@ -1162,13 +1265,13 @@ end)
 
 Events.OnGameStart.Add(function()
     for _,player in ipairs(WTAGarou.LocalPlayers()) do
-        if WTAGarou.HasGarouTrait(player) then WTAGarou.HUD.open(player) end
+        if showWerewolfUI(player) then WTAGarou.HUD.open(player) end
     end
 end)
 
 if Events.OnPlayerUpdate then Events.OnPlayerUpdate.Add(function(player)
     if not player or (player.isLocalPlayer and not player:isLocalPlayer()) then return end
-    if not initialized[player] and not player:isDead() and WTAGarou.HasGarouTrait(player) then
+    if not initialized[player] and not player:isDead() and showWerewolfUI(player) then
         WTAGarou.HUD.open(player)
     end
 end) end

@@ -23,7 +23,7 @@ import me.zed_0xff.zombie_buddy.Patch;
  * loaded after the main menu) had those classes loaded already, which is
  * why the same jar worked there. */
 public final class Main {
-    public static final String VERSION = "0.4.98";
+    public static final String VERSION = "0.5.9";
 
     /** Fallback list, kept equal to the @Patch classNames by PatchTargetsTest. */
     static final String[] PATCH_TARGETS = {

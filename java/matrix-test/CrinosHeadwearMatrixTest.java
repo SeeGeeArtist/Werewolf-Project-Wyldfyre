@@ -99,6 +99,26 @@ public class CrinosHeadwearMatrixTest {
         ModelInstanceRenderData.applyBoneTransform(slot.model,"Bip01_Head",expected);
         expected.translate(.4f,.8f,-.3f).rotateXYZ(.2f,.7f,.4f).scale(glasses.scale).transpose();
         check(expected.equals(restored.xfrm,.00001f),"normal form native transform untouched");
+        // 0.5.85: custom per-form wolfHeadScale (e.g. Glabro 0.72) scales headwear around Bip01_Head
+        var glabro=new CrinosCosmeticsTest.Character();
+        var glabroSlot=new CrinosCosmeticsTest.Slot();
+        CrinosCosmetics.set(glabro,true,"WTAGarou_CrinosBody_Brown","WTAGarou_Wolf_Brown","","",.72);
+        CrinosCosmetics.addHead(glabro,glabroSlot);
+        Data glabroParent=new Data(glabroSlot.model);
+        glabroParent.xfrm.translation(.3f,-.5f,.7f).rotateXYZ(.3f,.1f,.9f).scale(1.24f).transpose();
+        var glabroHat=item(glabroSlot.model,CrinosFaceVisualsTest.visual("base:Hat"),"Bip01_Head");
+        Data glabroData=new Data(glabroHat);
+        Matrix4f gPivot=new Matrix4f(glabroParent.xfrm).transpose();
+        ModelInstanceRenderData.applyBoneTransform(glabroSlot.model,"Bip01_Head",gPivot);
+        Vector3f gOrigin=gPivot.transformPosition(new Vector3f());
+        Matrix4f gNative=new Matrix4f(gPivot).translate(.4f,.8f,-.3f).rotateXYZ(.2f,.7f,.4f).scale(glabroHat.scale);
+        glabroData.transformToParent(glabroParent);
+        Matrix4f gResult=new Matrix4f(glabroData.xfrm).transpose();
+        Vector3f gExp=gNative.transformPosition(new Vector3f(1,2,3)).sub(gOrigin).mul(.72f).add(gOrigin);
+        Vector3f gAct=gResult.transformPosition(new Vector3f(1,2,3));
+        close(gAct.x,gExp.x,"Glabro 0.72 head-relative x");
+        close(gAct.y,gExp.y,"Glabro 0.72 head-relative y");
+        close(gAct.z,gExp.z,"Glabro 0.72 head-relative z");
         CrinosCosmetics.clearAll();
         System.out.println("PASS: "+checks+" real-JOML Crinos head-pivot/pose/advice/isolation checks.");
     }

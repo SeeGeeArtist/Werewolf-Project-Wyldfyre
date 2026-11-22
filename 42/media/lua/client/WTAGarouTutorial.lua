@@ -88,7 +88,7 @@ function T.buildPages()
                .. "(cost 10), burns it half as fast, and may leave it at 55" .. kw("Rage", "rage") .. "or below; everyone else needs 55 to enter and 75 or below to leave. <LINE>"
                .. kw("Coat:", "lore") .. "the fur colour of your beast forms. <LINE>"
                .. kw("Auspice:", "lore") .. "the moon you were born under sets your" .. kw("baseline", "rage") .. "(30 to 70), the Rage you drift back to when fed, watered and calm. <LINE> <LINE>"
-               .. " Wolf Gear (black or camo harness and bags) can be changed any time." },
+               .. " Wolf Gear (black or camo harness and bags) and form cosmetics (tail, legs and Near-Human wolf head) can be changed any time." },
         { title = "Five forms",
           body  = B .. F(homid .. ":") .. "the human you were. Nothing marks you. <LINE>"
                .. F(glabro .. ":") .. "bigger, stronger, still passes at a distance. <LINE>"
@@ -138,8 +138,8 @@ function T.buildPages()
           body  = B .. kw("Resolve", "lore") .. "is the Garou skill of holding the Rage. It appears on the skills panel under Garou. <LINE>"
                .. kw("Training:", "lore") .. "each" .. kw("Resist", "action") .. "that stops a forced-change countdown trains it most. "
                .. "A completed shift of your own choosing adds a little, at most once a minute. Forced changes and cancelled shifts teach nothing. <LINE>"
-               .. kw("From the start:", "lore") .. "the" .. kw(crinos, "war") .. "sprint knocks down the first three zombies in its way (four at 5, five at 8). <LINE>"
-               .. kw("Level 1:", "lore") .. "the Q roar staggers the pack; it hits harder at 6 and 10. <LINE>"
+               .. kw("From the start:", "lore") .. "the" .. kw(crinos, "war") .. "sprint knocks down the first three zombies in its way (four at lvl5, five at lvl8). <LINE>"
+               .. kw("Level 1:", "lore") .. "the Q roar staggers nearby zombies; it hits harder at lvl6 and lvl10. <LINE>"
                .. kw("Level 2:", "lore") .. "a sprint smashes closed wooden doors. <LINE>"
                .. kw("Every level:", "lore") .. "the" .. kw(crinos, "war") .. "Rage buffer widens by one point. <LINE> <LINE> "
                .. "Characters from before this update start at 0 and earn these back." },
@@ -168,7 +168,7 @@ function T.buildPages()
           body  = B .. kw("Silver nitrate:", "silver") .. "a quarter bag of fertilizer (two uses) or one cold pack, a car battery (destroyed), fragments and any empty glass vessel (jar, beaker, bottle, glass; nothing plastic), opened with a knife, screwdriver or pliers. "
                .. "The vessel comes back full of raw silver nitrate. Set it inside a lit campfire, barbecue or stove like a pot of tainted water and it finishes on its own. <LINE>"
                .. " Silver nitrate is a fluid: pour it between containers, and never drink it (it is poison, like bleach). A litre coats five metal melee weapons anywhere, no table needed (hammers and kitchen steel included); the vessel stays, empty when the last coat is poured. "
-               .. "A coat eats 10% of the weapon's condition, burns for twelve landed hits, then wears off; hover the weapon to see the hits left. Wear gloves: a charged coat burns a bare Garou hand too. <LINE> <LINE>"
+               .. "A coat eats 10% of the weapon's condition, burns for twelve landed hits, then wears off; hover the weapon to see the hits left. Wear gloves: a charged coat burns a bare Garou hand too. <LINE>"
                .. " Silver in a vessel does not burn: anyone can carry it. Silver rounds inside a gun do not burn either. Held or worn silver still does." },
         { title = "Silver: traps",
           body  = B .. kw("Scattered silver:", "silver") .. "right-click a floor square, or the item itself, to scatter one unit of Silver Fragments or five uses of filings there. "
@@ -182,17 +182,276 @@ function T.buildPages()
     return pages
 end
 
-function T.pages()
+-- 0.5.4: the Cursed Werewolf guide. Same window, its own pages. The
+-- clothes and silver pages are copied from the Garou guide.
+function T.buildCursedPages()
+    local homid, _, crinos, hispo, lupus = names()
+    local kw = T.kw
+    local B = T.BODY_RGB
+    local function F(name) return kw(name, name == crinos and "war" or "form") end
+    local C = WTAGarou.Cursed or {}
+    local fill = math.floor(100 / (C.MOON_GAIN_PER_SECOND or (100 / 30)) + 0.5)
+    local countdown = (WTAGarou.Rage and WTAGarou.Rage.FORCE_CRINOS_SECONDS) or 10
+    local W = WTAGarou.WyrmInfection or {}
+    local purge = (W.PURGE_SECONDS or {}).Crinos or 300
+    local S = WTAGarou.Settings or {}
+    local spreads = S.AllowTransmission and S.AllowTransmission()
+    local pact = S.AllowPact and S.AllowPact()
+    local water = S.AllowWaterCurse and S.AllowWaterCurse()
+    local chance = S.BiteChance and S.BiteChance() or 25
+    local cursedLoreLine = ""
+    if pact and water then
+        cursedLoreLine = " <LINE> <LINE> Humans can also catch the curse through Selene's pact under bright moonlight, or by drinking tainted natural water under the moon."
+    elseif pact then
+        cursedLoreLine = " <LINE> <LINE> Humans can also catch the curse through Selene's pact under bright moonlight."
+    elseif water then
+        cursedLoreLine = " <LINE> <LINE> Humans can also catch the curse by drinking tainted natural water under bright moonlight."
+    end
+    local biteBody
+    if spreads then
+        biteBody = B .. " In" .. F(crinos .. ",") .. F(hispo) .. "or" .. F(lupus) .. "an attack that wounds another player has a "
+            .. tostring(chance) .. "% chance to be a bite (the host sets this). It works like a zombie bite, but it carries "
+            .. "the curse instead of the Knox virus. <LINE> <LINE> "
+            .. "The victim feels nothing at first. The curse grows over about as long as the Knox virus takes to kill: "
+            .. "the moon's pull on their" .. kw("Rage", "rage") .. "starts at nothing and builds to full. "
+            .. "It shows itself when it is complete, or at their first change, whichever comes first. <LINE> <LINE> "
+            .. "Garou werewolves never catch it and never pass it on." .. cursedLoreLine
+    else
+        biteBody = B .. " On this server the curse does not spread through bites: your bite is only a wound. "
+            .. "Garou werewolves never catch it and never pass it on." .. cursedLoreLine
+    end
+    -- 0.5.5: human-form descent and the static change time.
+    local D = C.DESCENT or {}
+    local shiftSeconds = C.SHIFT_SECONDS or 2
+    local descentText
+    if C.DESCENT_MODE == "constant" then
+        descentText = "In human form your" .. kw("Rage", "rage") .. "always falls a little (" .. tostring(D.CONSTANT_PER_SECOND or 0.05)
+            .. " a second). Outside under the moon you hardly notice; a minute or two indoors takes it from 100 to 95."
+    else
+        descentText = "In human form your" .. kw("Rage", "rage") .. "falls once you have been out of the moon for "
+            .. tostring(D.DELAY_SECONDS or 6) .. " seconds (indoors, in daylight, or in light too weak to count), slowly at first. "
+            .. tostring(D.HALT_SECONDS or 2) .. " seconds back in the moon stop it, and the wait starts over."
+    end
+    local pages = {
+        { title = "Thou art cursed",
+          body  = "<RGB:0.9,0.85,0.7> You bear the curse of the werewolf. It is not a gift, and it does not obey you. <LINE> <LINE> "
+               .. B .. " Moonlight fills you with" .. kw("Rage.", "rage") .. "At 100 the beast takes you. "
+               .. "When the Rage runs out you revert to human. <LINE> <LINE> "
+               .. "The Rage panel (top left) lists your forms on the left and"
+               .. kw("Strip,", "action") .. kw("Dress,", "action") .. kw("Howl,", "action") .. kw("Resist,", "action")
+               .. "this" .. kw("Guide", "action") .. "and" .. kw("Startup", "action")
+               .. "on the right. Hover any button for details." },
+        { title = "Who you are",
+          body  = B .. " The" .. kw("Startup", "action") .. "panel asks for one thing: your" .. kw("coat,", "lore")
+               .. "the fur colour of your beast forms. It locks once confirmed. <LINE> <LINE> "
+               .. "You were born human and always return to" .. F(homid .. ".") .. "There is no baseline" .. kw("Rage", "rage")
+               .. "to choose: the curse has none. <LINE> <LINE> "
+               .. "Wolf Gear (black or camo harness and bags) and the" .. F(crinos) .. "tail and legs can be changed any time." },
+        { title = "The moon",
+          body  = B .. " Your" .. kw("Rage", "rage") .. "comes only from moonlight on your skin. Fear, pain, fighting and howling do nothing to it. <LINE> <LINE> "
+               .. "Moonlight reaches you under open sky, or beside an exterior open door, empty doorway or uncovered window. "
+               .. "Roofed porches block it; so does being deeper indoors. A fuller moon is stronger; cloud and fog weaken it; daylight gives nothing. <LINE> <LINE> "
+               .. "Under a clear full moon in the dead of night,"
+               .. kw("Rage", "rage") .. "goes from 0 to 100 in about " .. tostring(fill) .. " seconds. <LINE> <LINE> "
+               .. descentText },
+        { title = "The change",
+          body  = B .. " At 100" .. kw("Rage", "rage") .. "a " .. tostring(countdown) .. "-second countdown starts, then you are forced into the form you picked. <LINE> <LINE> "
+               .. "Pick it on the Rage panel or the radial:" .. F(crinos .. ",") .. F(hispo) .. "or" .. F(lupus .. ".")
+               .. "A gold border marks your choice;" .. F(crinos) .. "until you pick. "
+               .. "The buttons only choose. You cannot change at will. Every change, into the beast and back, takes " .. tostring(shiftSeconds) .. " seconds. <LINE> <LINE> "
+               .. kw("Strip", "action") .. "before the countdown ends if you want to keep your clothes. <LINE> <LINE> "
+               .. kw("Resist", "action") .. "(panel button, radial slice or a key you bind) stops the countdown. Every"
+               .. kw("Resist", "action") .. "makes the next countdown shorter, and the urge comes back after a while "
+               .. "for as long as" .. kw("Rage", "rage") .. "stays over 95. Resisting buys time; get out of the moon while you do, "
+               .. "and the Rage falls under 95 and lets you go." },
+        { title = "Getting your body back",
+          body  = B .. " The beast burns" .. kw("Rage:", "rage") .. F(crinos) .. "1 a second, one more each 90 seconds you hold it;"
+               .. F(hispo) .. "and" .. F(lupus) .. "1 a second. At 0 you return to" .. F(homid .. ".") .. "<LINE> <LINE> "
+               .. "The moon keeps refilling it. Under a clear full moon it fills faster than the beast burns it, "
+               .. "so you stay changed until you get under a roof, the clouds roll in, or the moon sets." },
+        { title = "Three beasts",
+          body  = B .. F(crinos .. ":") .. "the war form. +1 melee damage per hit, shrugs off most flinches, keeps its thumbs for tools, doors and melee. With"
+               .. kw("Resolve", "lore") .. "its sprint knocks zombies down, its Q roar staggers them, and it smashes wooden doors. <LINE>"
+               .. F(hispo .. ":") .. "the dire wolf. Fast, tough, wears its bags as saddlebags. <LINE>"
+               .. F(lupus .. ":") .. "a true wolf. Quiet, quick, harmless-looking. <LINE> <LINE> "
+               .. F(hispo) .. "and" .. F(lupus) .. "have no hands: one item in the jaws, no firearms, crafting, building or mechanics. "
+               .. F(crinos) .. "and" .. F(hispo) .. "are too big for a car seat. Beast forms tear out of clothes and cannot wear shoes." },
+        { title = "Resolve",
+          body  = B .. kw("Resolve", "lore") .. "is the skill of holding the beast back. It appears on the skills panel under Garou. <LINE>"
+               .. kw("Training:", "lore") .. "only" .. kw("Resist", "action") .. "trains it; every third resist in a row gives the most XP. "
+               .. "Forced changes teach nothing. <LINE>"
+               .. kw("Every level:", "lore") .. "each" .. kw("Resist", "action") .. "shortens the next countdown by less, "
+               .. "and the beast forms burn" .. kw("Rage", "rage") .. "1% faster, so the curse lets go sooner. <LINE>"
+               .. kw("From the start:", "lore") .. "the" .. kw(crinos, "war") .. "sprint knocks down the first three zombies in its way (four at lvl5, five at lvl8). <LINE>"
+               .. kw("Level 1:", "lore") .. "the Q roar staggers nearby zombies; it hits harder at lvl6 and lvl10. <LINE>"
+               .. kw("Level 2:", "lore") .. "a sprint smashes closed wooden doors (12" .. kw("Rage,", "rage") .. "18 if locked, plus stamina)." },
+        { title = "The bite", body = biteBody },
+        { title = "Wounds and silver",
+          body  = B .. F(crinos) .. "closes ordinary wounds in about 100 seconds;" .. F(hispo) .. "takes about 3 minutes 45 seconds. "
+               .. "Completed regeneration clears embedded glass and ordinary bullets, stitches and wound pain. <LINE> <LINE> "
+               .. "A zombie bite shows as" .. kw("Wyrm Infection", "wyrm") .. "in your health panel. Time in"
+               .. F(crinos) .. "purges it in about " .. math.floor(purge / 60) .. " minutes, three times that in" .. F(hispo .. ".") .. "<LINE> <LINE> "
+               .. kw("Silver", "silver") .. "burns wherever it touches bare skin and stops your healing there until the burn heals. "
+               .. "The next pages are the hunters' silver, the same tools that hunt every werewolf." },
+    }
+    for _, pg in ipairs(pages) do pg.body = WTAGarou.Rich.tidy(pg.body) end
+    -- Shared with the Garou guide: clothes and the three silver pages
+    -- (the traps page drops its Glabro mention).
+    local shared = { ["Clothes, Strip and Dress"] = 1, ["Silver: the hunters' edge"] = 2, ["Silver nitrate"] = 3, ["Silver: traps"] = 4 }
+    local copies = {}
+    for _, pg in ipairs(T.buildPages()) do
+        if shared[pg.title] then
+            -- No Glabro for the cursed: shoes only help the human form.
+            local body = pg.body:gsub("shoes save Homid and Glabro,", "shoes save your human feet,")
+            copies[shared[pg.title]] = { title = pg.title, body = body }
+        end
+    end
+    table.insert(pages, 7, copies[1])
+    for i = 2, 4 do if copies[i] then pages[#pages + 1] = copies[i] end end
+    return pages
+end
+
+-- 0.5.5: the Hunter's Guide, for players without a werewolf trait. Each
+-- part follows the sandbox settings: born werewolves if the Garou trait is
+-- allowed, cursed werewolves and their bite if the cursed trait is, and the
+-- silver pages whenever either is. No pages when both are off.
+function T.buildHunterPages()
+    local S = WTAGarou.Settings or {}
+    local garou = S.AllowGarou == nil or S.AllowGarou()
+    local cursed = S.AllowCursed == nil or S.AllowCursed()
+    if not garou and not cursed then return {} end
+    local spreads = cursed and S.AllowTransmission and S.AllowTransmission() or false
+    local chance = S.BiteChance and S.BiteChance() or 25
+    local homid, glabro, crinos, hispo, lupus = names()
+    local kw = T.kw
+    local B = T.BODY_RGB
+    local function F(name) return kw(name, name == crinos and "war" or "form") end
+    local kinds
+    if garou and cursed then kinds = "two kinds of werewolf: born werewolves (Garou) and cursed werewolves"
+    elseif garou then kinds = "one kind of werewolf: born werewolves (Garou)"
+    else kinds = "one kind of werewolf: cursed werewolves" end
+    local pages = {
+        { title = "Werewolves",
+          body  = "<RGB:0.9,0.85,0.7> Some survivors are not what they seem. <LINE> <LINE> "
+               .. B .. " This world has " .. kinds .. ". They look human until they change. "
+               .. "In beast form they hit hard, run fast and heal ordinary wounds in minutes. <LINE> <LINE> "
+               .. kw("Silver", "silver") .. "is what hurts them: it burns their skin and stops their healing where it lands. "
+               .. "The last pages show how to make it." },
+    }
+    if garou then
+        pages[#pages + 1] = { title = "Born werewolves",
+          body  = B .. " Garou are born werewolves. They change when they choose, in any of five forms:"
+               .. F(homid .. ",") .. F(glabro .. ",") .. F(crinos .. ",") .. F(hispo) .. "and" .. F(lupus .. ".") .. "<LINE> <LINE> "
+               .. F(glabro) .. "is a big, hairy human that keeps its clothes on. " .. F(crinos) .. "is the towering war form. "
+               .. F(hispo) .. "is a dire wolf; " .. F(lupus) .. "passes for an ordinary wolf. <LINE> <LINE> "
+               .. "Their" .. kw("Rage", "rage") .. "rises with fear, pain and the moon; when it peaks they can be forced into "
+               .. F(crinos .. ".") .. "A Garou never passes the curse on." }
+    end
+    if cursed then
+        pages[#pages + 1] = { title = "Cursed werewolves",
+          body  = B .. " Cursed werewolves were human once. They cannot change at will: moonlight fills their"
+               .. kw("Rage,", "rage") .. "and at 100 the beast takes them, as" .. F(crinos .. ",") .. F(hispo) .. "or" .. F(lupus .. ".") .. "<LINE> <LINE> "
+               .. "Under a roof, in daylight or under heavy cloud, the Rage runs out and they return to human. "
+               .. "A cursed werewolf you meet at night may be fighting it as hard as you are. <LINE> <LINE> "
+               .. "The moon is their warning sign: a clear full moon in the dead of night is the worst time to be near one." }
+        local pact = S.AllowPact and S.AllowPact()
+        local water = S.AllowWaterCurse and S.AllowWaterCurse()
+        local loreLine = ""
+        if pact and water then
+            loreLine = " <LINE> <LINE> Old stories also warn against drinking foul ground water under a bright moon, and speak of Selene's pact, offered to the dying."
+        elseif pact then
+            loreLine = " <LINE> <LINE> Old stories also speak of Selene's pact, offered under bright moonlight to the dying."
+        elseif water then
+            loreLine = " <LINE> <LINE> Old stories also warn against drinking foul ground water under a bright moon."
+        end
+        local biteBody
+        if spreads then
+            biteBody = B .. " A cursed werewolf in beast form can pass the curse on. Each attack that wounds you has a "
+                .. tostring(chance) .. " percent chance to be a bite (the host sets this). It is treated like a zombie bite, "
+                .. "but it carries the curse instead of the Knox virus. <LINE> <LINE> "
+                .. "You feel nothing at first. The curse grows over about as long as the Knox virus takes to kill, "
+                .. "and shows itself when it is complete or at your first change. Then you are a cursed werewolf. <LINE> <LINE> "
+                .. "Born werewolves (Garou) never pass it on." .. loreLine
+        else
+            biteBody = B .. " On this server the curse does not spread through bites: a cursed werewolf's bite is only a wound." .. loreLine
+        end
+        pages[#pages + 1] = { title = "The bite", body = biteBody }
+    end
+    for _, pg in ipairs(pages) do pg.body = WTAGarou.Rich.tidy(pg.body) end
+    -- The three silver pages from the Garou guide, told to the hunter.
+    local swaps = {
+        ["Silver: the hunters' edge"] = {
+            { "Humans brave enough to hunt you have real tools.", "These are the hunter's tools." },
+            { "You smell worked silver before you see it.", "A werewolf smells worked silver before it sees it." },
+        },
+        ["Silver nitrate"] = {
+            { "Wear gloves: a charged coat burns a bare Garou hand too.", "A charged coat burns a werewolf's bare hand." },
+        },
+        ["Silver: traps"] = {
+            { "shoes save Homid and Glabro, and beast forms cannot wear shoes.", "shoes protect a werewolf in human form, and beast forms cannot wear shoes." },
+            { "(bare Garou hands burn)", "(bare werewolf hands burn)" },
+            { "A Garou in the smoke", "A werewolf in the smoke" },
+        },
+    }
+    local order = { "Silver: the hunters' edge", "Silver nitrate", "Silver: traps" }
+    local found = {}
+    for _, pg in ipairs(T.buildPages()) do
+        if swaps[pg.title] then
+            local body = pg.body
+            for _, sw in ipairs(swaps[pg.title]) do
+                local a, b = string.find(body, sw[1], 1, true)
+                if a then body = string.sub(body, 1, a - 1) .. sw[2] .. string.sub(body, b + 1) end
+            end
+            found[pg.title] = { title = pg.title, body = body }
+        end
+    end
+    for _, title in ipairs(order) do if found[title] then pages[#pages + 1] = found[title] end end
+    return pages
+end
+
+-- kind: "cursed", "human" (0.5.5: the Hunter's Guide, also for a hidden
+-- cursed bite) or nil (Garou). A player picks the kind from the character.
+function T.kindFor(player)
+    if not player then return nil end
+    local ok, kind = pcall(function()
+        if WTAGarou.IsCursed and WTAGarou.IsCursed(player) then return "cursed" end
+        if WTAGarou.ShowWerewolfUI and WTAGarou.ShowWerewolfUI(player) then return nil end
+        return "human"
+    end)
+    if ok then return kind end
+    return nil
+end
+function T.pages(kind)
+    if kind == "cursed" then
+        T.CURSED_PAGES = T.CURSED_PAGES or T.buildCursedPages()
+        return T.CURSED_PAGES
+    end
+    -- Built every time: it follows the live sandbox settings.
+    if kind == "human" then return T.buildHunterPages() end
     T.PAGES = T.PAGES or T.buildPages()
     return T.PAGES
+end
+T.CURSED_SEEN_FILE = "WTAGarou_cursed_tutorial.txt"
+T.CURSED_SEEN_KEY  = "WTAGarou_CursedTutorialSeen"
+T.HUNTER_SEEN_FILE = "WTAGarou_hunter_tutorial.txt"
+T.HUNTER_SEEN_KEY  = "WTAGarou_HunterTutorialSeen"
+local function seenFile(kind)
+    if kind == "cursed" then return T.CURSED_SEEN_FILE end
+    if kind == "human" then return T.HUNTER_SEEN_FILE end
+    return T.SEEN_FILE
+end
+local function seenKey(kind)
+    if kind == "cursed" then return T.CURSED_SEEN_KEY end
+    if kind == "human" then return T.HUNTER_SEEN_KEY end
+    return T.SEEN_KEY
 end
 
 -- ---------------------------------------------------------------------------
 -- "Don't show again" persistence.
-function T.fileSeen()
+function T.fileSeen(kind)
     if not getFileReader then return false end
     local ok, seen = pcall(function()
-        local r = getFileReader(T.SEEN_FILE, false)
+        local r = getFileReader(seenFile(kind), false)
         if not r then return false end
         local line, found = r:readLine(), false
         while line do
@@ -205,44 +464,57 @@ function T.fileSeen()
     return ok and seen or false
 end
 
-function T.setSeen(player, seen)
+function T.setSeen(player, seen, kind)
+    kind = kind or T.kindFor(player)
     if player and player.getModData then
-        pcall(function() player:getModData()[T.SEEN_KEY] = seen and true or nil end)
+        pcall(function() player:getModData()[seenKey(kind)] = seen and true or nil end)
     end
     if getFileWriter then
         pcall(function()
-            local w = getFileWriter(T.SEEN_FILE, true, false)
+            local w = getFileWriter(seenFile(kind), true, false)
             if w then w:write(seen and "seen=1" or "seen=0"); w:close() end
         end)
     end
 end
 
-function T.hasSeen(player)
+function T.hasSeen(player, kind)
+    kind = kind or T.kindFor(player)
     if player and player.getModData then
-        local ok, v = pcall(function() return player:getModData()[T.SEEN_KEY] end)
+        local ok, v = pcall(function() return player:getModData()[seenKey(kind)] end)
         if ok and v then return true end
     end
-    return T.fileSeen()
+    return T.fileSeen(kind)
 end
 
 function T.shouldAutoShow(player)
     if not T.ENABLED or not player then return false end
+    local kind = T.kindFor(player)
+    -- 0.5.5: humans (and a hidden cursed bite) get the Hunter's Guide once,
+    -- when the sandbox allows any werewolf at all.
+    if kind == "human" then return #T.pages("human") > 0 and not T.hasSeen(player, "human") end
     if WTAGarou.HasGarouTrait and not WTAGarou.HasGarouTrait(player) then return false end
-    return not T.hasSeen(player)
+    if WTAGarou.ShowWerewolfUI and not WTAGarou.ShowWerewolfUI(player) then return false end   -- hidden curse
+    return not T.hasSeen(player, kind)
 end
 
 -- ---------------------------------------------------------------------------
 -- Window.
 WTAGarouTutorial = ISCollapsableWindow and ISCollapsableWindow:derive("WTAGarouTutorial") or nil
 
-function T.pageTitle(index, total, title)
-    return string.format("Werewolf Guide  %d/%d  -  %s", index, total, title)
+function T.guideName(kind)
+    if kind == "cursed" then return "Cursed Werewolf Guide" end
+    if kind == "human" then return "Hunter's Guide" end
+    return "Werewolf Guide"
+end
+function T.pageTitle(index, total, title, kind)
+    return string.format("%s  %d/%d  -  %s", T.guideName(kind), index, total, title)
 end
 
 if WTAGarouTutorial then
     function WTAGarouTutorial:new(x, y, player)
         local o = ISCollapsableWindow.new(self, x, y, T.WIDTH, T.HEIGHT)
         o.player          = player
+        o.kind            = T.kindFor(player)
         o.page            = 1
         o.backgroundColor = { r = 0, g = 0, b = 0, a = 0.8 }
         o.borderColor     = { r = 0.45, g = 0.35, b = 0.2, a = 1 }
@@ -275,16 +547,16 @@ if WTAGarouTutorial then
         self.tick = ISTickBox:new(pad + (btnW + 6) * 2 + 8, y + 2, 160, btnH - 4, "", self, WTAGarouTutorial.onTick)
         self.tick:initialise()
         self.tick:addOption("Don't show again")
-        self.tick:setSelected(1, T.hasSeen(self.player))
+        self.tick:setSelected(1, T.hasSeen(self.player, self.kind))
         self:addChild(self.tick)
         self:showPage(1)
     end
 
     function WTAGarouTutorial:showPage(index)
-        local pages = T.pages()
+        local pages = T.pages(self.kind)
         self.page = math.max(1, math.min(#pages, index))
         local p = pages[self.page]
-        self:setTitle(T.pageTitle(self.page, #pages, p.title))
+        self:setTitle(T.pageTitle(self.page, #pages, p.title, self.kind))
         self.text:setText(p.body)
         self.text:paginate()
         if self.backBtn then self.backBtn:setEnable(self.page > 1) end
@@ -293,13 +565,17 @@ if WTAGarouTutorial then
 
     function WTAGarouTutorial:onBack() self:showPage(self.page - 1) end
     function WTAGarouTutorial:onNext() self:showPage(self.page + 1) end
-    function WTAGarouTutorial:onTick(index, selected) T.setSeen(self.player, selected and true or false) end
+    function WTAGarouTutorial:onTick(index, selected) T.setSeen(self.player, selected and true or false, self.kind) end
     function WTAGarouTutorial:onClose() T.close() end
 end
 
 function T.open(player)
     player = player or (getSpecificPlayer and getSpecificPlayer(0)) or nil
     if not WTAGarouTutorial then return nil end
+    -- 0.5.4: reopen as the other guide if the character's kind changed.
+    if T.instance and T.instance.kind ~= T.kindFor(player) then T.close() end
+    -- 0.5.5: nothing to show (a human on a server with no werewolves).
+    if #T.pages(T.kindFor(player)) == 0 then return nil end
     if T.instance then T.instance:showPage(1); T.instance:setVisible(true); T.instance:addToUIManager(); return T.instance end
     local sw = getCore and getCore():getScreenWidth() or 1280
     local sh = getCore and getCore():getScreenHeight() or 720

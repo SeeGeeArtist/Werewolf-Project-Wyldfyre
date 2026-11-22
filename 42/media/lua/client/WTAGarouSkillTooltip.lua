@@ -20,24 +20,44 @@ local function replacePlain(s, find, repl)
 end
 
 -- Pure: fix a vanilla-built message for the hovered level (1-based).
-function WTAGarou.FixResolveTooltip(message, level)
+-- 0.5.7: when cursed == true, swaps both already-translated Garou strings from
+-- IG_UI.json and raw IGUI_perks_* keys to the cursed-werewolf Resolve text.
+function WTAGarou.FixResolveTooltip(message, level, cursed)
     local T = WTAGarou.Resolve and WTAGarou.Resolve.text
     if type(message) ~= "string" or not T then return message end
-    local levelText = T.level(level)
+    local isCursed = (cursed == true)
+    local mainText = T.main(isCursed)
+    local levelText = T.level(level, isCursed)
     local msg = message
+    if isCursed then
+        local garouLevel = T.level(level, false)
+        if garouLevel and levelText then msg = replacePlain(msg, garouLevel, levelText) end
+        local garouMain = T.main(false)
+        if garouMain and mainText then msg = replacePlain(msg, garouMain, mainText) end
+    end
     if levelText then msg = replacePlain(msg, KEY .. tostring(level), levelText) end
-    msg = replacePlain(msg, KEY, T.main())
+    msg = replacePlain(msg, KEY, mainText)
     -- November 8 playtest: B42.21 built the key from the translated name
     -- ("IGUI_perks_Resolve_Description"), not the perk id. Only Resolve
     -- tooltips reach here, so any leftover raw description key is ours.
     msg = string.gsub(msg, "IGUI_perks_[%w_]-_Description(%d*)", function(n)
         if n ~= "" then return levelText or "" end
-        return T.main()
+        return mainText
     end)
     if levelText and not string.find(msg, levelText, 1, true) then
         msg = msg .. " <LINE><LINE> " .. levelText
     end
     return msg
+end
+
+local function resolveTooltipChar(bar)
+    if bar and bar.char then return bar.char end
+    if bar and bar.playerNum ~= nil and getSpecificPlayer then
+        local p = getSpecificPlayer(bar.playerNum)
+        if p then return p end
+    end
+    if getPlayer then return getPlayer() end
+    return nil
 end
 
 local function install()
@@ -50,7 +70,9 @@ local function install()
         if broken then return end
         local ok, err = pcall(function()
             if not (self.perk and self.perk.getId and self.perk:getId() == PERK_ID) then return end
-            self.message = WTAGarou.FixResolveTooltip(self.message, (tonumber(lvlSelected) or 0) + 1)
+            local chr = resolveTooltipChar(self)
+            local cursed = chr ~= nil and WTAGarou.IsCursed ~= nil and WTAGarou.IsCursed(chr) == true
+            self.message = WTAGarou.FixResolveTooltip(self.message, (tonumber(lvlSelected) or 0) + 1, cursed)
         end)
         if not ok then
             broken = true

@@ -7,3 +7,53 @@ option WTAGarou.AllowWerewolfOptIn
     page = WTAGarou,
     translation = WTAGarou_AllowWerewolfOptIn,
 }
+
+option WTAGarou.AllowGarouTrait
+{
+    type = boolean,
+    default = true,
+    page = WTAGarou,
+    translation = WTAGarou_AllowGarouTrait,
+}
+
+option WTAGarou.AllowCursedTrait
+{
+    type = boolean,
+    default = true,
+    page = WTAGarou,
+    translation = WTAGarou_AllowCursedTrait,
+}
+
+option WTAGarou.AllowLycanthropyTransmission
+{
+    type = boolean,
+    default = true,
+    page = WTAGarou,
+    translation = WTAGarou_AllowLycanthropyTransmission,
+}
+
+option WTAGarou.LycanthropyBiteChance
+{
+    type = integer,
+    min = 0,
+    max = 100,
+    default = 25,
+    page = WTAGarou,
+    translation = WTAGarou_LycanthropyBiteChance,
+}
+
+option WTAGarou.AllowLycanthropyPact
+{
+    type = boolean,
+    default = true,
+    page = WTAGarou,
+    translation = WTAGarou_AllowLycanthropyPact,
+}
+
+option WTAGarou.AllowLycanthropyWater
+{
+    type = boolean,
+    default = true,
+    page = WTAGarou,
+    translation = WTAGarou_AllowLycanthropyWater,
+}

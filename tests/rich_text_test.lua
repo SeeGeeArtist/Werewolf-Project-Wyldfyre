@@ -151,6 +151,77 @@ if WTAGarou.Tutorial and WTAGarou.Tutorial.buildPages then
     local p1 = R.plain(WTAGarou.Tutorial.buildPages()[1].body)
     check(p1:find("The Rage panel (top left) lists your five forms on the left and Strip, Dress, Howl, Resist, this Guide and Startup on the right.", 1, true),
         "guide page 1 reads with every gap")
+    -- 0.5.4: the cursed guide.
+    local T = WTAGarou.Tutorial
+    local cp = T.buildCursedPages()
+    check(#cp >= 12, "cursed guide has its own pages plus the shared clothes and silver pages")
+    local titles, garouTitles = {}, {}
+    for i, pg in ipairs(cp) do
+        reads(pg.body, "cursed guide page " .. i)
+        check(#R.plain(pg.body) <= 1000, "cursed page " .. i .. " fits the panel (" .. #R.plain(pg.body) .. " chars)")
+        titles[pg.title] = R.plain(pg.body)
+    end
+    for _, pg in ipairs(T.buildPages()) do garouTitles[pg.title] = R.plain(pg.body) end
+    check(titles["Silver nitrate"] == garouTitles["Silver nitrate"] and titles["Clothes, Strip and Dress"] == garouTitles["Clothes, Strip and Dress"],
+        "shared pages are word for word")
+    local all = ""
+    for _, body in pairs(titles) do all = all .. " " .. body end
+    check(not all:find("Glabro", 1, true) and not all:find("Auspice", 1, true) and not all:find("Metis", 1, true),
+        "cursed guide never mentions Glabro, auspice or Metis")
+    check(titles["Silver: traps"]:find("shoes save your human feet, and beast forms cannot wear shoes.", 1, true),
+        "traps page adapted for the cursed")
+    check(titles["The moon"]:find("0 to 100 in about 30 seconds", 1, true), "moon page states the fill time")
+    check(not all:find("Near-Human", 1, true), "0.5.5: cursed guide never mentions Near-Human")
+    check(titles["The change"]:find("Every change, into the beast and back, takes 2 seconds.", 1, true), "change page: 2 s changes")
+    check(titles["The moon"]:find("falls once you have been out of the moon for 6 seconds", 1, true), "moon page: threshold descent")
+    WTAGarou.Cursed.DESCENT_MODE = "constant"
+    check(R.plain(T.buildCursedPages()[3].body):find("always falls a little", 1, true), "moon page: constant descent")
+    WTAGarou.Cursed.DESCENT_MODE = "threshold"
+    -- 0.5.5: the cursed strip tooltip names no Near-Human.
+    if WTAGarou.HUD and WTAGarou.HUD.stripTooltip then
+        check(not R.plain(WTAGarou.HUD.stripTooltip(true)):find("Near-Human", 1, true)
+            and R.plain(WTAGarou.HUD.stripTooltip(false)):find("Near-Human", 1, true), "strip tooltip: Near-Human for Garou only")
+        reads(WTAGarou.HUD.cursedFormTooltip("Homid", {}), "cursed human tooltip")
+        check(R.plain(WTAGarou.HUD.cursedFormTooltip("Homid", {})):find("out of the moon for 6 seconds", 1, true), "cursed human tooltip: descent")
+    end
+    -- 0.5.5: the Hunter's Guide follows the sandbox settings.
+    local function hunter(g, c, t)
+        SandboxVars = { WTAGarou = { AllowGarouTrait = g, AllowCursedTrait = c, AllowLycanthropyTransmission = t } }
+        local out = {}
+        for i, pg in ipairs(T.buildHunterPages()) do
+            reads(pg.body, "hunter page " .. i)
+            check(#R.plain(pg.body) <= 1000, "hunter page " .. i .. " fits the panel (" .. #R.plain(pg.body) .. " chars)")
+            out[pg.title] = R.plain(pg.body)
+            out[#out + 1] = pg.title
+        end
+        return out
+    end
+    local oldSV = SandboxVars
+    local h = hunter(true, true, true)
+    check(h["Born werewolves"] and h["Cursed werewolves"] and h["The bite"] and h["Silver nitrate"] and h["Silver: traps"]
+        and h["Silver: the hunters' edge"], "hunter guide: everything allowed, every part")
+    check(h["The bite"]:find("percent chance to be a bite", 1, true), "hunter bite page: transmission on")
+    check(h["Werewolves"]:find("two kinds of werewolf", 1, true), "hunter intro names both kinds")
+    check(not h["Silver: the hunters' edge"]:find("hunt you", 1, true) and not h["Silver: traps"]:find("Garou", 1, true),
+        "hunter silver pages are told to the hunter")
+    h = hunter(true, false, true)
+    check(h["Born werewolves"] and not h["Cursed werewolves"] and not h["The bite"] and h["Silver nitrate"], "hunter guide: Garou only")
+    h = hunter(false, true, false)
+    check(not h["Born werewolves"] and h["Cursed werewolves"] and h["The bite"]:find("does not spread", 1, true), "hunter guide: cursed, no transmission")
+    h = hunter(false, false, true)
+    check(#h == 0, "hunter guide: no werewolves allowed, no guide")
+    SandboxVars = oldSV
+    check(T.guideName("human") == "Hunter's Guide", "hunter window title")
+    check(titles["The bite"]:find("Garou werewolves never catch it and never pass it on.", 1, true), "bite page: Garou immune")
+    check(T.pageTitle(1, 12, "x", "cursed"):find("^Cursed Werewolf Guide") and T.pageTitle(1, 12, "x"):find("^Werewolf Guide"), "window titles")
+    check(T.pages("cursed") ~= T.pages(), "separate page caches")
+    local md = {}
+    local fake = { getModData = function() return md end }
+    local fr, fw = getFileReader, getFileWriter
+    getFileReader, getFileWriter = nil, nil
+    T.setSeen(fake, true, "cursed")
+    check(T.hasSeen(fake, "cursed") and not T.hasSeen(fake, nil), "dismissing the cursed guide leaves the Garou guide's flag alone")
+    getFileReader, getFileWriter = fr, fw
 else
     error("Tutorial did not load in the test harness")
 end

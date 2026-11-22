@@ -15,7 +15,7 @@ Events = setmetatable({}, {__index = function(t, key)
 end})
 CharacterTrait = {FAST_HEALER="fast", HEARTY_APPETITE="hungry", NIGHT_VISION="eyes",
     SLOW_HEALER="slow", LIGHT_EATER="light"}
-WTAGarouTraits = {Garou="garou"}
+WTAGarouTraits = {Garou="garou", Cursed="cursed"}
 local players = {}
 local function actor(n, id, data)
     local p = {num=n, id=id, md=data or {}, traits={}, boosts={}, dead=false, role="user"}
@@ -158,6 +158,8 @@ local ordinary = actor(0, 26)
 S.handle("WTAGarou", "AnswerWerewolfOffer", ordinary, {accept=true})
 check(bundle(ordinary), "ordinary MP user may self-opt-in without admin privileges")
 
+-- 0.5.4: the Garou-only Yes/No dialog below runs with the cursed kind off.
+SandboxVars.WTAGarou.AllowCursedTrait = false
 -- Client UI and real recipient router. Modal fixture matches vanilla callback
 -- order and its numeric player index (not an ambient getPlayer()).
 local modals = {}
@@ -258,4 +260,104 @@ check(not fresh.md.WTAGarou, "new-character event queues, does not transmit duri
 C.update(fresh)
 check(#modals == count and fresh.md.WTAGarou.werewolfOfferDecision == "declined" and not bundle(fresh),
     "fresh human keeps creation choice, with no retrofit prompt")
+
+-- 0.5.4: cursed werewolf offers, by host settings.
+mode = "server"
+local function lastPacket() return packets[#packets].args end
+SandboxVars = {WTAGarou = {}}
+local both = actor(0, 50)
+S.handle("WTAGarou", "RequestWerewolfOffer", both, {})
+check(lastPacket().status == "offer" and lastPacket().offerGarou and lastPacket().offerCursed,
+    "both kinds allowed: the offer lists both")
+S.handle("WTAGarou", "AnswerWerewolfOffer", both, {accept=true, kind="cursed"})
+check(both:hasTrait("cursed") and not both:hasTrait("garou") and both:hasTrait("fast")
+    and both:hasTrait("eyes") and both:hasTrait("hungry") and not both:hasTrait("slow") and not both:hasTrait("light"),
+    "0.5.5: cursed answer grants the cursed trait and the Garou companions")
+check(both.md.WTAGarou.werewolfOfferKind == "cursed" and lastPacket().kind == "cursed", "kind saved and echoed")
+both.traits.cursed = nil
+S.handle("WTAGarou", "RequestWerewolfOffer", both, {})
+check(both:hasTrait("cursed") and not both:hasTrait("garou"), "reconnect repair restores the saved kind")
+S.handle("WTAGarou", "AnswerWerewolfOffer", both, {accept=true, kind="garou"})
+check(not both:hasTrait("garou") and lastPacket().status == "existing", "a cursed character cannot also opt into Garou")
+SandboxVars.WTAGarou = {AllowCursedTrait = false}
+S.handle("WTAGarou", "RequestWerewolfOffer", both, {})
+check(lastPacket().status == "existing" and both:hasTrait("cursed"),
+    "a banned saved kind is not regranted, and nothing is removed")
+local bad = actor(0, 51)
+S.handle("WTAGarou", "AnswerWerewolfOffer", bad, {accept=true, kind="cursed"})
+check(not bad:hasTrait("cursed") and lastPacket().status == "disabled", "banned cursed kind refused")
+S.handle("WTAGarou", "AnswerWerewolfOffer", bad, {accept=true, kind="wolfman"})
+check(not bad:hasTrait("cursed") and not bad:hasTrait("garou") and lastPacket().status == "error", "unknown kind refused")
+SandboxVars.WTAGarou = {AllowGarouTrait = false}
+local onlyCursed = actor(0, 52)
+S.handle("WTAGarou", "RequestWerewolfOffer", onlyCursed, {})
+check(lastPacket().offerCursed and not lastPacket().offerGarou, "Garou banned: only the cursed offer")
+S.handle("WTAGarou", "AnswerWerewolfOffer", onlyCursed, {accept=true, kind="garou"})
+check(not onlyCursed:hasTrait("garou") and lastPacket().status == "disabled", "banned Garou kind refused")
+S.handle("WTAGarou", "AnswerWerewolfOffer", onlyCursed, {accept=true})
+check(onlyCursed:hasTrait("cursed") and not onlyCursed:hasTrait("garou"), "old client with no kind gets the only allowed kind")
+SandboxVars.WTAGarou = {AllowGarouTrait = false, AllowCursedTrait = false}
+local none = actor(0, 53)
+S.handle("WTAGarou", "RequestWerewolfOffer", none, {})
+check(lastPacket().status == "disabled", "both kinds banned: no offer")
+SandboxVars.WTAGarou = {}
+local born = actor(0, 54); born.traits.cursed = true
+S.handle("WTAGarou", "RequestWerewolfOffer", born, {})
+check(lastPacket().status == "existing" and born.boostCalls == nil, "creation cursed character gets no prompt")
+local bitten = actor(0, 55, {WTAGarou = {lycanActive = true}})
+S.handle("WTAGarou", "RequestWerewolfOffer", bitten, {})
+check(lastPacket().status == "existing", "a bitten character is never offered a trait")
+
+-- Three-button choice dialog (both kinds allowed).
+check(C.offerText(true, true):find("Cursed", 1, true) and not C.offerText(true, false):find("Cursed", 1, true),
+    "offer text names only the offered kinds")
+local panels, buttons = {}, {}
+ISPanelJoypad = {}
+function ISPanelJoypad:new(x, y, w, h)
+    local o = {x=x, y=y, width=w, height=h, children={}, visible=false}
+    function o:initialise() end
+    function o:addChild(c) self.children[#self.children+1] = c end
+    function o:addToUIManager() self.visible = true end
+    function o:setAlwaysOnTop() end
+    function o:setVisible(v) self.visible = v end
+    function o:removeFromUIManager() self.visible = false end
+    panels[#panels+1] = o; return o
+end
+ISButton = {}
+function ISButton:new(x, y, w, h, title, target, onclick)
+    local b = {title=title, target=target, onclick=onclick}
+    function b:initialise() end
+    function b:click() self.onclick(self.target, self) end
+    function b:setJoypadFocused() end
+    buttons[#buttons+1] = b; return b
+end
+package.loaded["ISUI/ISPanelJoypad"] = true
+package.loaded["ISUI/ISButton"] = true
+UIFont = {Small = 1}
+getTextManager = function() return {getFontHeight = function() return 14 end} end
+mode = "sp"
+local chooser = actor(0, 60)
+players[0] = chooser
+count = #modals
+C.update(chooser)
+check(#panels == 1 and #modals == count and panels[1].visible, "both kinds: one three-button panel, no Yes/No modal")
+local labels = {}
+for _, b in ipairs(panels[1].children) do labels[#labels+1] = b.title end
+check(table.concat(labels, "|") == "Werewolf|Cursed Werewolf|Stay Human", "button order")
+panels[1].children[2]:click()
+check(chooser:hasTrait("cursed") and not chooser:hasTrait("garou") and not panels[1].visible,
+    "Cursed Werewolf button grants the cursed trait and closes")
+check(chooser.notice and chooser.notice:find("Cursed Werewolf", 1, true), "cursed grant notice")
+local stay = actor(0, 61); players[0] = stay
+C.update(stay)
+panels[#panels].children[3]:click()
+check(stay.md.WTAGarou.werewolfOfferDecision == "declined" and not stay:hasTrait("cursed") and not stay:hasTrait("garou"),
+    "Stay Human declines")
+SandboxVars.WTAGarou = {AllowGarouTrait = false}
+local single = actor(0, 62); players[0] = single
+count = #modals
+C.update(single)
+check(#modals == count + 1 and modals[#modals].text:find("Cursed", 1, true), "one kind: Yes/No modal for that kind")
+modals[#modals]:click("YES")
+check(single:hasTrait("cursed") and not single:hasTrait("garou"), "Yes on the cursed-only offer grants cursed")
 print(string.format("PASS: %d enrollment/bundle/server/UI assertions.", checks))

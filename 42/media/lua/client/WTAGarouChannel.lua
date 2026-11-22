@@ -15,6 +15,7 @@ WTAGarou = WTAGarou or {}
 require "WTAGarouNet"
 require "WTAGarouLocalPlayers"
 require "WTAGarouShiftScale"
+require "WTAGarouShiftGore"
 WTAGarou.Channel = WTAGarou.Channel or {}
 
 local function channelLog(message)
@@ -110,6 +111,7 @@ end
 function WTAGarouTransformAction:start()
     self.shiftStarted = true
     WTAGarou.ShiftScale.start(self.character, self, self.previousForm, self.targetForm)
+    if WTAGarou.ShiftGore then WTAGarou.ShiftGore.start(self.character, self) end
     -- HARD CONTRACT: literal nil, nil, not "None", "", an enum or a fallback.
     local ok, err = pcall(function() self:setActionAnim(nil, nil) end)
     channelLog("shift action anim: nil, nil ok=" .. tostring(ok) ..
@@ -145,7 +147,9 @@ function WTAGarouTransformAction:update()
     -- call setActionAnim here: that setter is what enables the action layer.
     suppressShiftPose(self.character)
     if self.shiftStarted and self.action then
-        WTAGarou.ShiftScale.progress(self.character, self, self:getJobDelta())
+        local delta = self:getJobDelta()
+        WTAGarou.ShiftScale.progress(self.character, self, delta)
+        if WTAGarou.ShiftGore then WTAGarou.ShiftGore.progress(self.character, self, delta) end
     end
     -- 0.4.19: the channel cue repeats for as long as the channel lasts.
     if self.shiftStarted and WTAGarou.ShiftSoundsRuntime and WTAGarou.ShiftSoundsRuntime.onChannelTick then
@@ -169,6 +173,7 @@ end
 
 function WTAGarouTransformAction:stop()
     WTAGarou.ShiftScale.cancel(self.character, self)
+    if WTAGarou.ShiftGore then WTAGarou.ShiftGore.cancel(self.character, self) end
     forceSneak(self, false)
     clearShiftVars(self.character)
     endShiftCue(self.character)
@@ -191,6 +196,7 @@ function WTAGarouTransformAction:forceCancel()
     -- another action's animation variables in that case.
     if self.shiftStarted then
         WTAGarou.ShiftScale.cancel(self.character, self)
+        if WTAGarou.ShiftGore then WTAGarou.ShiftGore.cancel(self.character, self) end
         forceSneak(self, false)
         clearShiftVars(self.character)
         endShiftCue(self.character)
@@ -209,6 +215,7 @@ end
 
 function WTAGarouTransformAction:perform()
     WTAGarou.ShiftScale.finish(self.character, self)
+    if WTAGarou.ShiftGore then WTAGarou.ShiftGore.finish(self.character, self) end
     forceSneak(self, false)
     clearShiftVars(self.character)
     endShiftCue(self.character, true)

@@ -124,7 +124,7 @@ end}
 dofile(root .. "/42/media/lua/server/WTAGarouServer.lua")
 
 -- ------------------------------------------------------- definitions ----
-check(WTAGarou.VERSION=="0.5.3", "version bumped")
+check(WTAGarou.VERSION=="0.5.9", "version bumped")
 check(WTAGarou.GetForm("Glabro").rageCost == 20, "Glabro costs 20, same as Hispo")
 for form, target in pairs({Glabro=26, Hispo=32}) do
     local fd=WTAGarou.GetForm(form)
@@ -411,35 +411,63 @@ d.rage = 1.5; tick(0.5)
 check(d.form == "Crinos" and d.depletedSince == nil, "Rage climbing back over the line clears the hold")
 d.rage = 0.5; tick(0.5); d.rage = 0.5; tick(1.0); d.rage = 0.5
 tick(1.0)
-check(d.form == "Homid" and d.rage == 0, "Crinos below 1 Rage for DEPLETED_HOLD_S is forced to Homid (0.4.19 / 0.4.75)")
-check(lastOf("TransformForced") and lastOf("TransformForced").reason == "rage_depleted", "TransformForced sent with reason")
-check(lastOf("TransformForced").previousForm == "Crinos", "previous form reported")
+check(WTAGarou.Rage.DEPLETED_SHIFT_SECONDS == 2, "0.5.8: born Garou depleted revert defaults to 2 s")
+check(d.form == "Crinos" and d.pendingForm == "Homid" and d.pendingForced and d.rage == 0,
+    "0.5.8: Crinos below 1 Rage for DEPLETED_HOLD_S reserves a 2 s return to Homid")
+check(lastOf("TransformAccepted") and lastOf("TransformAccepted").reason == "rage_depleted"
+    and lastOf("TransformAccepted").seconds == 2 and lastOf("TransformAccepted").forced == true,
+    "TransformAccepted sent with 2 s channel and rage_depleted reason")
+check(lastOf("TransformAccepted").previousForm == "Crinos", "previous form reported")
+d.pendingExpiresAt = getTimestamp() + 10
+WTAGarou.HandleClientCommand("WTAGarou", "TransformConfirm", p, { form = "Homid" })
+check(d.form == "Homid" and not d.isFrenzied and not d.pendingForm and d.depletedSince == nil,
+    "confirmed 2 s depleted return lands in Homid with no frenzy")
+-- Unconfirmed born-Garou return falls back to instant TransformForced once expired.
+d.form = "Hispo"; d.rage = 0; d.depletedSince = nil; d.formChangedAt = 0; sent = {}; p.moodles = {}
+tick(0.5); tick(1.0); tick(1.0)
+check(d.pendingForm == "Homid" and d.pendingForced, "Hispo at 0 reserves 2 s return")
+d.pendingExpiresAt = WTAGarou.NowSeconds() - 1
+tick(1.0)
+check(d.form == "Homid" and not d.pendingForm and lastOf("TransformForced")
+    and lastOf("TransformForced").reason == "rage_depleted", "expired born-Garou return reservation falls back to TransformForced")
 -- 0.4.75, the reported case: 20 Rage into Glabro (cost 20) lands on 0 while Rage is climbing.
 d.form = "Glabro"; d.rage = 0; d.formChangedAt = WTAGarou.NowSeconds(); sent = {}; p.moodles = {}
 tick(1.0); d.rage = 0.7; tick(1.0); d.rage = 1.4; tick(1.0); tick(1.0)
-check(d.form == "Glabro" and not lastOf("TransformForced") and d.depletedSince == nil, "a fresh shift that lands on 0 holds while Rage climbs back over 1 inside the buffer")
+check(d.form == "Glabro" and not lastOf("TransformAccepted") and not lastOf("TransformForced") and d.depletedSince == nil,
+    "a fresh shift that lands on 0 holds while Rage climbs back over 1 inside the buffer")
 d.form = "Glabro"; d.rage = 0; d.formChangedAt = WTAGarou.NowSeconds(); sent = {}
-tick(1.0); tick(1.0); check(d.form == "Glabro", "...and still holds at 2 s"); tick(1.0)
-check(d.form == "Homid" and lastOf("TransformForced"), "...but reverts once the buffer passes with Rage still dry")
+tick(1.0); tick(1.0); check(d.form == "Glabro" and not d.pendingForm, "...and still holds at 2 s"); tick(1.0)
+check(d.pendingForm == "Homid" and lastOf("TransformAccepted") and lastOf("TransformAccepted").seconds == 2,
+    "...but starts the 2 s revert channel once the buffer passes with Rage still dry")
+d.pendingExpiresAt = getTimestamp() + 10
+WTAGarou.HandleClientCommand("WTAGarou", "TransformConfirm", p, { form = "Homid" })
+check(d.form == "Homid", "Glabro dry revert completes to Homid")
 check(WTAGarou.Rage.DEPLETED_HOLD_S == 2.0, "the buffer is two seconds")
--- 0.4.75: "dry" = Rage pinned at 0 across the DEPLETED_HOLD_S buffer.
-local function dry(n) for _ = 1, n do d.rage = 0; tick(1) end end
+-- 0.4.75 / 0.5.8: "dry" = Rage pinned at 0 across the DEPLETED_HOLD_S buffer, then confirmed.
+local function dry(n)
+    for _ = 1, n do d.rage = 0; tick(1) end
+    if d.pendingForced and d.pendingForm == WTAGarou.BaseForm(d) then
+        d.pendingExpiresAt = getTimestamp() + 10
+        WTAGarou.HandleClientCommand("WTAGarou", "TransformConfirm", p, { form = d.pendingForm })
+    end
+end
 for _,form in ipairs({"Glabro","Crinos","Hispo","Lupus"}) do
-    d.form=form; d.rage=0; sent={}; p.moodles={PANIC=4}
+    d.form=form; d.rage=0; d.formChangedAt=0; sent={}; p.moodles={PANIC=4}
     dry(3)
     check(d.form=="Homid" and d.rage==0,"zero Rage forces Homid before moodle gains: "..form)
-    check(lastOf("TransformForced").previousForm==form,"forced message preserves previous "..form)
+    check(lastOf("TransformAccepted").previousForm==form and lastOf("TransformAccepted").seconds==2,"2 s return message preserves previous "..form)
 end
 p.moodles={}; sent={}; tick(1)
-check(not lastOf("TransformForced"),"zero Rage Homid does not repeatedly force itself")
+check(not lastOf("TransformAccepted") and not lastOf("TransformForced"),"zero Rage Homid does not repeatedly force itself")
 d.trueForm="Lupus"
 for _,form in ipairs({"Homid","Glabro","Crinos","Hispo"}) do
-    d.form=form; d.rage=0; sent={}; dry(3)
+    d.form=form; d.rage=0; d.formChangedAt=0; sent={}; dry(3)
     check(d.form=="Lupus" and d.rage==0,"Wolf-born depletion returns to Lupus from "..form)
 end
 sent={}; tick(1)
-check(d.form=="Lupus" and not lastOf("TransformForced"),"Wolf-born Lupus stable at zero Rage")
+check(d.form=="Lupus" and not lastOf("TransformAccepted") and not lastOf("TransformForced"),"Wolf-born Lupus stable at zero Rage")
 d.trueForm=nil; d.form="Homid"
+burstCalls = {}
 
 -- ------------------------------------------------ 100 Rage countdown ----
 -- 0.4.70: the drift pauses only while the 100-Rage countdown runs (or Rage
@@ -649,26 +677,28 @@ d.rage = 30; p.moodles = {}; sent = {}; tick(2.0)
 close(d.rage, 29 + 3 * R, "fed-and-watered Berserker Crinos: 0.5/s burn minus 0.315/s drift toward 50", 0.05)
 d.rage = 30; p.moodles = {}; starve(); sent = {}; tick(2.0)
 close(d.rage, 29 + 0.32, "Berserker Crinos burns 0.5/s (30 -> 29 over 2 s, +0.16/s hunger and thirst)", 0.05)
-d.rage = 0.5; sent = {}; dry(3)
-check(d.form == "Glabro" and lastOf("TransformForced") and lastOf("TransformForced").form == "Glabro", "Berserker depleted Crinos returns to Near-Human")
+d.rage = 0.5; d.formChangedAt = 0; sent = {}; dry(3)
+check(d.form == "Glabro" and lastOf("TransformAccepted") and lastOf("TransformAccepted").form == "Glabro"
+    and lastOf("TransformAccepted").seconds == 2, "Berserker depleted Crinos channels 2 s back to Near-Human")
 sent = {}; tick(1)
-check(d.form == "Glabro" and not lastOf("TransformForced"), "Berserker Glabro is stable at zero Rage")
-d.form = "Hispo"; d.rage = 0; sent = {}; dry(3)
+check(d.form == "Glabro" and not lastOf("TransformAccepted") and not lastOf("TransformForced"), "Berserker Glabro is stable at zero Rage")
+d.form = "Hispo"; d.rage = 0; d.formChangedAt = 0; sent = {}; dry(3)
 check(d.form == "Glabro", "Berserker depleted Hispo returns to Near-Human")
-d.form = "Homid"; d.rage = 0; sent = {}; dry(3)
+d.form = "Homid"; d.rage = 0; d.formChangedAt = 0; sent = {}; dry(3)
 check(d.form == "Glabro", "Berserker depleted Human returns to Near-Human")
 d.trueForm = nil; d.form = "Crinos"; d.rage = 45; d.formChangedAt = 0
 d.form = "Crinos"; d.rage = 30; p.moodles = {}; starve(); sent = {}; tick(2.0)
 close(d.rage, 28 + 0.32, "default Crinos still burns 1/s (30 -> 28 over 2 s, +0.16/s hunger and thirst)", 0.05)
 p.moodles = {}
 d.rage = 45
+local burstBeforeCancel = #burstCalls
 local cancelPlayer=newPlayer()
 local cancelData=WTAGarou.GetData(cancelPlayer)
 cancelData.isGarou=true; cancelData.form="Homid"; cancelData.rage=80; cancelData.formChangedAt=0
 WTAGarou.HandleClientCommand("WTAGarou","TransformRequest",cancelPlayer,{form="Crinos"})
 WTAGarou.HandleClientCommand("WTAGarou","TransformCancel",cancelPlayer,{form="Crinos"})
 WTAGarou.HandleClientCommand("WTAGarou","TransformConfirm",cancelPlayer,{form="Crinos"})
-check(#burstCalls==3 and cancelData.form=="Homid","cancelled reservation cannot pulse (3 = Homid, voluntary, Berserker confirms)")
+check(#burstCalls==burstBeforeCancel and cancelData.form=="Homid","cancelled reservation cannot pulse")
 
 -- ------------------------------------------- rage engine scheduling ----
 -- 0.4.12: single player runs the Rage engine from OnPlayerUpdate (the OnTick
@@ -1529,5 +1559,43 @@ do
     close(z.h, 1.8, "0.5.2: a human's punch gets no melee surplus")
     instanceof = oldInst
     WTAGarou.HasGarouTrait = realTrait
+end
+-- ------------------------------------------- 0.5.5 game-speed Rage ----
+do
+    local oldGT = getGameTime
+    local hours, mult = 100, 1
+    getGameTime = function() return {
+        getWorldAgeHours = function() return hours end,
+        getTrueMultiplier = function() return mult end } end
+    local q = {}
+    q.lastRageTickAt = 10
+    local dt, paused = WTAGarou.RageStep(p, q, 11)        -- first sample primes the world clock
+    close(dt, 1, "normal speed: one real second is one Rage second")
+    hours = hours + 0.01; mult = 20
+    dt, paused = WTAGarou.RageStep(p, q, 11.5)
+    close(dt, 10, "fast-forward x20: half a real second counts 10 s")
+    -- Paused: no world time passes; nothing moves and the timers wait.
+    q.crinosCountdownAt, q.depletedSince, q.pendingExpiresAt = 11, 11, 20
+    q.crinosCountdownSeconds = 10
+    sent = {}
+    dt, paused = WTAGarou.RageStep(p, q, 13.5)
+    check(paused and dt == 0, "paused: no Rage step")
+    close(q.crinosCountdownAt, 13, "paused: the countdown start moves with the pause")
+    close(q.pendingExpiresAt, 22, "paused: the reservation expiry moves with the pause")
+    hours = hours + 0.01; mult = 1
+    dt, paused = WTAGarou.RageStep(p, q, 14)
+    check(not paused and math.abs(dt - 0.5) < 1e-6, "unpaused: a normal step, no catch-up")
+    local cc = lastOf("CrinosCountdown")
+    check(cc and cc.resumed and math.abs(cc.seconds - 9) < 1e-6, "unpaused: the client gets the time left")
+    -- Deep sleep cannot hand one tick a huge step.
+    hours = hours + 1; mult = 1000
+    dt = WTAGarou.RageStep(p, q, 16)
+    close(dt, WTAGarou.RAGE_STEP_MAX_SCALED, "sleep: one step is capped")
+    -- Live: Crinos drains at fast-forward speed, so sleeping in it ends human.
+    d.form = "Crinos"; d.rage = 30; d.crinosHeldSeconds = nil; d.lastRageTickAt = clock
+    d.rageWorldHours = nil; p.moodles = {}; starve()   -- no contentment pull
+    for _ = 1, 20 do clock = clock + 0.5; hours = hours + 0.01; mult = 40; WTAGarou.RageTick(p, d, clock) end
+    check(d.form ~= "Crinos" or d.rage <= 0, "x40 for 10 real seconds drains 30 Crinos Rage (form " .. tostring(d.form) .. ", rage " .. tostring(d.rage) .. ")")
+    getGameTime = oldGT
 end
 print("PASS: " .. checks .. " rage-engine / berserk-Crinos assertions.")

@@ -1,0 +1,52 @@
+[h2]0.5.9 - The Lycanthropy Update[/h2]
+
+[h3]New Playstyle: Cursed Werewolves[/h3]
+Play a classic Hollywood-style afflicted werewolf alongside World-of-Darkness born Garou.
+[list]
+[*]New [b]Cursed Werewolf[/b] negative trait (-4 points; includes Fast Healer, Hearty Appetite and Cat's Eyes).
+[*][b]Moon-only Rage[/b]: only moonlight builds your Rage (about 30 seconds from 0 to 100 under a clear full moon at full curse strength, including while seated in a vehicle on an open tile). Daylight, fear, pain and combat give nothing. Out of bright moonlight in human form, Rage holds briefly and then slowly settles.
+[*][b]Forced changes only[/b]: you cannot shift at will or take Near-Human (Glabro) form. Use the Rage panel or radial menu to pick which beast emerges when Rage hits 100: [b]Berzerker (Crinos)[/b], [b]Near-Wolf (Hispo)[/b] or [b]Wolf (Lupus)[/b]. Every cursed shift takes 2 seconds in and out, returning you to human at 0 Rage.
+[*][b]Resist and Resolve[/b]: resisting the countdown at 100 Rage trains Resolve, unlocking the Crinos zombie charge, roar stagger and wooden-door smash. Each Resolve level also drains beast-form Rage 1 percent faster so you return to human sooner, and Resolve skill tooltips in the Skills panel now adapt automatically for cursed werewolves.
+[*]Includes its own [b]Cursed Werewolf Guide[/b] and coat-only startup. Existing-character opt-in now offers [b]Werewolf[/b], [b]Cursed Werewolf[/b] or [b]Stay Human[/b] based on server settings.
+[/list]
+
+[h3]Three Ways to Catch Lycanthropy[/h3]
+Ordinary humans can contract a hidden, immature lycanthropy infection during play. Each method has its own Sandbox toggle:
+[list]
+[*][b]Cursed werewolf bites[/b]: wounding attacks from a cursed werewolf in a beast form have a configurable chance (25 percent by default) to inflict a Knox-free bite that passes on the curse.
+[*][b]Selene's Pact[/b]: a human infected with the real Knox virus who steps into 60 percent or brighter moonlight receives a one-time offer to swear an oath under the moon, purging the undead virus (while keeping physical wounds) in exchange for the curse.
+[*][b]Moonlit tainted water[/b]: drinking directly from a tainted natural water source such as a puddle, river or lake (not from a filled bottle or plumbed fixture) under 60 percent or brighter moonlight passes the curse, marked only by a brief whoosh and overhead message.
+[/list]
+An immature curse stays hidden while its moon sensitivity grows over your Knox mortality window (48 hours by default). The Cursed Werewolf trait and UI stay hidden until the curse matures or moonlight pushes hidden Rage to 100 and triggers your First Change. Born Garou never give or catch lycanthropy.
+
+[h3]New Non-Locked Startup Cosmetic Toggles[/h3]
+All cosmetic rows below Confirm in [b]Werewolf Startup[/b] save immediately, sync in multiplayer, and stay changeable at any time:
+[list]
+[*][b]Berzerker Tail[/b]: now defaults [b]On[/b] (toggle between [b]Tail[/b] and [b]No tail[/b]).
+[*][b]Berzerker Legs[/b]: toggle between [b]Digitigrade[/b] (default; hides lower-body clothing and footwear, now including worn tights and lower-leg wraps) and [b]Human legs[/b] (keeps human legs, footwear and lower-body clothing visible).
+[*][b]Near-Human Head[/b] (born Garou): toggle between [b]Human head[/b] (default; layers coat-matched body fur over your human skin while keeping your face, hair, glasses and hats intact) and [b]Wolf head[/b] (applies the wolf head and fitted headwear scaling to Near-Human form, with independent per-form [code]wolfHeadScale[/code] tuning in Definitions).
+[*]Changing any of the three beast cosmetic toggles plays the shift whoosh with a 1-second cooldown.
+[/list]
+
+[h3]Metamorphosis Gore and Shift Blood[/h3]
+[list]
+[*][b]Animated metamorphosis coating[/b]: a dark-red blotchy noise-erosion layer now spreads across your body, fur and beast parts over the second half of every shift channel for both born and cursed werewolves, holds across the form swap, and erodes clean over 1 second after a shift completes or is cancelled (synced to nearby players in multiplayer).
+[*][b]Scale-weighted blood spatters[/b]: completed shifts now fling physics blood droplets and floor/wall splatters, with heavier splatters when shifting up to a larger form and lighter splatters when shifting down to a smaller form (respects Sandbox [b]Blood Level[/b]).
+[/list]
+
+[h3]Sandbox Options and Hunter's Guide[/h3]
+[list]
+[*]New [b]WTAGarou[/b] Sandbox options let solo players and server hosts independently toggle born [b]Werewolf[/b], [b]Cursed Werewolf[/b], existing-character opt-in, [b]cursed bites[/b] (and bite chance), [b]Selene's pact[/b], and the [b]moonlit water curse[/b]. Run pure World-of-Darkness Garou, a classic cursed-werewolf outbreak, or both together.
+[*]Human characters now receive a [b]Hunter's Guide[/b] tailored to the werewolf types and curse methods enabled on that server, plus silver crafting. Reopen your character's guide anytime with [code]/garou guide[/code].
+[/list]
+
+[h3]Other Changes and Fixes[/h3]
+[list]
+[*]Picking [b]Werewolf[/b] or [b]Cursed Werewolf[/b] at character creation now automatically removes conflicting traits (Slow Healer and Light Eater for both; plus Weak, Feeble, Obese, Unfit, Asthmatic, Illiterate and Very Underweight for born Werewolf) instead of hiding the werewolf traits from the trait list.
+[*]Reverting at 0 Rage as a born Garou now channels over 2 seconds by default instead of snapping instantly, matching Cursed Werewolf reverts.
+[*]Rage gain, drain and timers now scale with game speed and pause cleanly while the game is paused.
+[*]Nighttime moon exposure is now tracked for all players, including while seated in vehicles on moonlit tiles.
+[*]Completed shifts into Berzerker (Crinos) now reach 20 tiles for both players and zombies (down from 35 tiles for players, and newly audible to zombies). Standing Q roar range (45 tiles) is unchanged.
+[*]Near-Human (Glabro) footsteps are now 1.25x louder than Human, placing it just above Near-Wolf.
+[*]Fixed console format warnings in Resolve and Sandbox tooltips.
+[/list]

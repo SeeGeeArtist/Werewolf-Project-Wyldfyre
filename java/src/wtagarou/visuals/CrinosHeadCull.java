@@ -19,7 +19,7 @@ public final class CrinosHeadCull {
         if(data==null) return;
         try {
             Object body=Reflect.get(data,"modelInstance");
-            if(!CrinosCosmetics.ownsBody(body)) return;
+            if(!CrinosCosmetics.headOnBody(body)) return;
             Object model=Reflect.get(body,"model");
             if(model==null || Boolean.TRUE.equals(Reflect.get(model,"isStatic"))
                     || !Boolean.TRUE.equals(Reflect.get(data,"matrixPaletteValid"))) return;

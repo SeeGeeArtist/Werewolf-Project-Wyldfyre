@@ -177,6 +177,21 @@ function WTAGarou.Debug.info()
         tostring(d.trueForm), tostring(d.wolfCoat), tostring(d.identityLocked == true),
         tostring(d.auspiceLocked == true and d.auspice or "unset"),
         WTAGarou.BaselineRage and WTAGarou.BaselineRage(d) or 50))
+    -- 0.5.6: live nighttime moon exposure and curse state for any player.
+    local nightMoon = WTAGarou.MoonLightExposure and WTAGarou.MoonLightExposure(player, 0) or (d.nightMoonExposure or 0)
+    local knox = false
+    pcall(function()
+        local bd = player:getBodyDamage()
+        knox = bd and ((bd.isInfected and bd:isInfected()) or (bd.IsInfected and bd:IsInfected())) == true or false
+    end)
+    say(string.format("moonNight=%.2f cursed=%s lycan=%s progress=%.2f source=%s pact=%s knox=%s",
+        tonumber(nightMoon) or 0,
+        tostring(WTAGarou.IsCursed and WTAGarou.IsCursed(player) or false),
+        tostring(d.lycanActive == true),
+        tonumber(d.lycanProgress) or 0,
+        tostring(d.lycanSource or "none"),
+        tostring(d.knoxPactDecision or "unset"),
+        tostring(knox)))
 end
 
 -- ---------------------------------------------------------------------------
@@ -200,12 +215,20 @@ function garou(line)               return WTAGarou.cmd(line) end
 -- Chat command parsing
 -- ---------------------------------------------------------------------------
 local HELP = {
+    "/garou guide           open your guide (the Hunter's Guide for humans)",
     "/garou cheats          open / close the Werewolf Cheats panel (alias: panel)",
     "/garou rage <n|+n|-n>  set or adjust rage",
     "/garou form <Form>     force a form instantly (no cost, no channel)",
     "/garou shift <Form>    run the normal channelled shift",
     "/garou trait           grant the Werewolf (Garou) trait",
     "/garou untrait         remove the Werewolf trait",
+    "/garou cursed          grant the Cursed Werewolf trait (uncursed removes it)",
+    "/garou bite [hours]    infect yourself with lycanthropy (default: Knox timing)",
+    "/garou spoofbite [h]   a fake cursed werewolf attacks you each second until it bites",
+    "/garou spoofbite stop  stop the fake attacks",
+    "/garou knox [off]      apply (or clear) a real Knox infection to test Selene's pact",
+    "/garou cure            clear lycanthropy, pact lock and the Cursed Werewolf trait",
+    "/garou cursedrage [threshold|constant]  switch (or toggle) the cursed human-form Rage descent",
     "/garou wolfspawn       request a test wolf proxy",
     "/garou wolfclear       clear the tracked test wolf proxy",
     "/garou sex             swap the character's sex (model testing; single player only)",
@@ -407,7 +430,10 @@ function WTAGarou.Debug.reloadDefinitions(player)
     end
     local sb = WTAGarou.Saddlebag or {}
     local so = sb.offset or {}
+    local gHead = WTAGarou.WolfHeadScaleFor and WTAGarou.WolfHeadScaleFor("Glabro") or "?"
+    local cHead = WTAGarou.WolfHeadScaleFor and WTAGarou.WolfHeadScaleFor("Crinos") or "?"
     return "Definitions " .. tostring(v) .. " reloaded via " .. tostring(how)
+        .. "; wolfHeadScale Glabro=" .. tostring(gHead) .. ",Crinos=" .. tostring(cHead)
         .. "; saddlebag offset " .. tostring(so[1]) .. "," .. tostring(so[2]) .. "," .. tostring(so[3])
         .. "; gait slowdown " .. tostring((WTAGarou.WolfGait or {}).CYCLE_SLOWDOWN)
         .. timing .. ". Wolf animation tracks refreshed; lower STOMP_SPEED means slower."
@@ -474,6 +500,14 @@ function WTAGarou.Debug.handle(argstring)
     for word in string.gmatch(argstring or "", "%S+") do table.insert(args, word) end
     local cmd = string.lower(args[1] or "help")
 
+    -- 0.5.5: anyone may open their guide; humans get the Hunter's Guide.
+    if cmd == "guide" then
+        local T = WTAGarou.Tutorial
+        if T and T.open then
+            if not T.open(getPlayer()) then say("no guide to show: the host allows no werewolves") end
+        end
+        return true
+    end
     if cmd == "panel" or cmd == "cheats" then
         require "WTAGarouTestPanel"
         WTAGarouToggleTestPanel()
@@ -539,6 +573,49 @@ function WTAGarou.Debug.handle(argstring)
 
     if cmd == "trait" then WTAGarou.Debug.grantTrait(false); return true end
     if cmd == "untrait" then WTAGarou.Debug.grantTrait(true); return true end
+    -- 0.5.4: cursed werewolf testing (admin / single player).
+    if cmd == "cursed" or cmd == "uncursed" then
+        local player = getPlayer(); if not player then return true end
+        WTAGarou.Net.ToServer(player, "DebugCursedTrait", { remove = cmd == "uncursed" })
+        return true
+    end
+    if cmd == "bite" then
+        local player = getPlayer(); if not player then return true end
+        WTAGarou.Net.ToServer(player, "DebugLycanBite", { hours = tonumber(args[2]) })
+        say("lycanthropy bite applied" .. (args[2] and (" (" .. tostring(args[2]) .. " h ramp)") or ""))
+        return true
+    end
+
+    -- 0.5.4: a spoofed cursed werewolf attacks you once a second until a
+    -- bite lands (or "stop"). Runs on the server in multiplayer.
+    if cmd == "spoofbite" then
+        local player = getPlayer(); if not player then return true end
+        local stop = args[2] == "stop"
+        WTAGarou.Net.ToServer(player, "DebugSpoofBite", { stop = stop, hours = (not stop) and tonumber(args[2]) or nil })
+        return true
+    end
+    -- 0.5.5: compare the two cursed descent modes live.
+    if cmd == "cursedrage" then
+        local player = getPlayer(); if not player then return true end
+        local mode = args[2] and string.lower(tostring(args[2])) or nil
+        if mode ~= nil and mode ~= "threshold" and mode ~= "constant" then
+            say("usage: /garou cursedrage [threshold|constant]")
+            return true
+        end
+        WTAGarou.Net.ToServer(player, "DebugCursedRage", { mode = mode })
+        return true
+    end
+    if cmd == "cure" then
+        local player = getPlayer(); if not player then return true end
+        WTAGarou.Net.ToServer(player, "DebugLycanCure", {})
+        return true
+    end
+    if cmd == "knox" or cmd == "unknox" then
+        local player = getPlayer(); if not player then return true end
+        local off = cmd == "unknox" or (args[2] and string.lower(tostring(args[2])) == "off")
+        WTAGarou.Net.ToServer(player, "DebugKnox", { enable = not off })
+        return true
+    end
 
     if cmd == "wolfspawn" then
         WTAGarou.Debug.spawnWolf()

@@ -2,11 +2,44 @@ require "ISUI/ISCollapsableWindow"
 require "ISUI/ISButton"
 require "WTAGarouWolfCoats"
 require "WTAGarouWolfGear"
+require "WTAGarouAudio"
 require "WTAGarouNet"
 require "WTAGarouLocalPlayers"
 require "WTAGarouState"
 WTAGarou.WolfCoat = WTAGarou.WolfCoat or {}
 local Coat = WTAGarou.WolfCoat
+
+Coat.COSMETIC_WHOOSH_COOLDOWN = 1.0
+local lastCosmeticWhoosh = setmetatable({}, {__mode="k"})
+local function cosmeticNowSeconds()
+    if getTimestampMs then return getTimestampMs() / 1000 end
+    if getTimestamp then return getTimestamp() end
+    return os.time()
+end
+function Coat.playCosmeticWhoosh(player)
+    if not player then return nil end
+    local t = cosmeticNowSeconds()
+    local cooldown = tonumber(Coat.COSMETIC_WHOOSH_COOLDOWN) or 1.0
+    local prev = lastCosmeticWhoosh[player]
+    if prev and (t - prev) < cooldown then return nil end
+    local names = WTAGarou.ShiftSounds or {}
+    local sound = names.CHANNEL_END or "WTAGarou_FormShiftEnd"
+    local gain = tonumber(names.CHANNEL_END_GAIN) or 1.0
+    local handle = nil
+    if WTAGarou.ShiftSoundsRuntime and WTAGarou.ShiftSoundsRuntime.play then
+        handle = WTAGarou.ShiftSoundsRuntime.play(player, "cosmetic", sound, gain)
+    elseif WTAGarou.Audio and WTAGarou.Audio.play then
+        handle = WTAGarou.Audio.play(player, sound, nil, gain)
+    end
+    lastCosmeticWhoosh[player] = t
+    return handle
+end
+
+-- 0.5.4: werewolf UI only for a known werewolf (a hidden cursed bite shows nothing).
+local function showWerewolfUI(player)
+    if WTAGarou.ShowWerewolfUI then return WTAGarou.ShowWerewolfUI(player) end
+    return not WTAGarou.HasGarouTrait or WTAGarou.HasGarouTrait(player)
+end
 local prompted = setmetatable({}, {__mode="k"})
 local windows = setmetatable({}, {__mode="k"})
 local ready = setmetatable({}, {__mode="k"})
@@ -19,8 +52,7 @@ WTAGarouCoatWindow = ISCollapsableWindow:derive("WTAGarouCoatWindow")
 -- True form, coat and baseline lock after one confirmation; gear changes
 -- any time. Saves locked before 0.4.45 may still confirm their baseline.
 local TRUE_FORMS={"Homid","Lupus","Glabro"}
-local AUSPICE_ROW_HEIGHT=62
-local TAIL_ROW_HEIGHT=62 -- 0.4.67: Crinos tail row under Wolf Gear
+local COSMETIC_ROW_STRIDE=56 -- 0.5.7: non-locked cosmetic rows below Confirm
 -- "[Moon] Werewolf. As a [Auspice], rage value gravitates to [n] when
 -- you're healthy and happy." Highlights via WTAGarou.Rich (tags stand alone
 -- between spaces + <SPACE>, so the gaps survive Build 42's rich text).
@@ -54,7 +86,22 @@ Coat.markSelected=markSelected
 function WTAGarouCoatWindow:new(player)
     local keys=WTAGarou.WolfCoatKeys()
     local rows=math.ceil(#keys/2)
-    local height=282+rows*38+AUSPICE_ROW_HEIGHT+TAIL_ROW_HEIGHT
+    -- 0.5.4: a cursed werewolf picks only the coat (Origin is human, no
+    -- baseline Rage, no Near-Human form), so Origin, baseline and Near-Human
+    -- Head rows are left out.
+    local cursed=WTAGarou.IsCursed and WTAGarou.IsCursed(player) or false
+    local coatTop=cursed and 54 or 131
+    local coatLabelY=coatTop-30
+    local auspiceLabelY=coatTop+rows*38+4
+    local auspiceY=auspiceLabelY+22
+    local confirmY=cursed and (coatTop+rows*38+10) or (auspiceY+30+10)
+    local gearY=confirmY+30+28
+    local tailY=gearY+COSMETIC_ROW_STRIDE
+    local legsY=tailY+COSMETIC_ROW_STRIDE
+    local glabroHeadY=(not cursed) and (legsY+COSMETIC_ROW_STRIDE) or nil
+    local lastRowBottom=(glabroHeadY or legsY)+30
+    local footerY=lastRowBottom+10
+    local height=footerY+26
     local x,y=getPlayerScreenLeft(player:getPlayerNum())+40,getPlayerScreenTop(player:getPlayerNum())+100
     local hud=WTAGarou.HUDFor(player)
     local left=getPlayerScreenLeft(player:getPlayerNum())
@@ -68,14 +115,21 @@ function WTAGarouCoatWindow:new(player)
     local o=ISCollapsableWindow.new(self,x,y,340,height)
     local data=WTAGarou.GetData(player)
     o.coatKeys=keys
-    o.auspiceLabelY=131+rows*38+4
-    o.auspiceY=o.auspiceLabelY+22
-    o.confirmY=o.auspiceY+30+10
-    o.gearY=o.confirmY+30+8+24
+    o.cursed=cursed
+    o.coatTop=coatTop
+    o.coatLabelY=coatLabelY
+    o.auspiceLabelY=auspiceLabelY
+    o.auspiceY=auspiceY
+    o.confirmY=confirmY
+    o.gearY=gearY
     o.wolfGear=WTAGarou.WolfGearKey(data.wolfGearVariant)
-    o.tailY=o.gearY+30+8+24
+    o.tailY=tailY
     o.crinosTail=WTAGarou.CrinosTailOn(data.crinosTail)
-    o.footerY=height-33
+    o.legsY=legsY
+    o.crinosLegs=WTAGarou.CrinosLegsOn(data.crinosLegs)
+    o.glabroHeadY=glabroHeadY
+    o.glabroHead=WTAGarou.GlabroHeadOn(data.glabroHead)
+    o.footerY=footerY
     o.player=player
     o.trueForm=WTAGarou.BaseForm(data)
     o.coat=WTAGarou.ValidWolfCoat(data.wolfCoat) and data.wolfCoat or nil
@@ -89,7 +143,7 @@ end
 function WTAGarouCoatWindow:createChildren()
     ISCollapsableWindow.createChildren(self)
     self.trueButtons={}
-    for i,form in ipairs(TRUE_FORMS) do
+    for i,form in ipairs(self.cursed and {} or TRUE_FORMS) do
         local label=WTAGarou.TrueFormLabel(form)
         local button=ISButton:new(16+(i-1)*104,54,98,30,label,self,WTAGarouCoatWindow.chooseTrueForm)
         button.trueForm=form; button.baseLabel=label
@@ -100,7 +154,7 @@ function WTAGarouCoatWindow:createChildren()
     end
     self.coatButtons={}
     for i,key in ipairs(self.coatKeys) do
-        local button=ISButton:new(16+((i-1)%2)*156,131+math.floor((i-1)/2)*38,150,30,
+        local button=ISButton:new(16+((i-1)%2)*156,self.coatTop+math.floor((i-1)/2)*38,150,30,
             WTAGarou.WolfCoats[key].label,self,WTAGarouCoatWindow.choose)
         button.coat=key; button.baseLabel=WTAGarou.WolfCoats[key].label
         button:initialise()
@@ -113,7 +167,7 @@ function WTAGarouCoatWindow:createChildren()
         self.coatButtons[#self.coatButtons+1]=button
     end
     self.auspiceButtons={}
-    for i,auspice in ipairs(WTAGarou.Auspices) do
+    for i,auspice in ipairs(self.cursed and {} or WTAGarou.Auspices) do
         local label=tostring(auspice.baseline)
         local button=ISButton:new(16+(i-1)*63,self.auspiceY,56,30,label,self,WTAGarouCoatWindow.chooseAuspice)
         button.auspice=auspice.key; button.baseLabel=label
@@ -124,7 +178,11 @@ function WTAGarouCoatWindow:createChildren()
     end
     self.confirmButton=ISButton:new(16,self.confirmY,308,30,"Confirm Origin, coat and baseline Rage",self,WTAGarouCoatWindow.confirm)
     self.confirmButton:initialise(); self:addChild(self.confirmButton)
-    self.confirmButton:setTooltip("Locks your Origin form, coat and baseline Rage for this character. Wolf gear stays changeable.")
+    self.confirmButton:setTooltip("Locks your Origin form, coat and baseline Rage for this character. Wolf gear and cosmetics below stay changeable.")
+    if self.cursed then
+        self.confirmButton:setTitle("Confirm coat")
+        self.confirmButton:setTooltip("Locks your coat for this character. Wolf gear and cosmetics below stay changeable.")
+    end
     self.gearButtons={}
     for i,key in ipairs({"Black","Camo"}) do
         local button=ISButton:new(16+(i-1)*156,self.gearY,150,30,key,self,WTAGarouCoatWindow.chooseGear)
@@ -133,15 +191,41 @@ function WTAGarouCoatWindow:createChildren()
         markSelected(button,self.wolfGear==key)
         self.gearButtons[#self.gearButtons+1]=button
     end
-    -- 0.4.67: Crinos tail on/off. Default is the tail-less Crinos.
+    -- 0.4.67 / 0.5.7: Berzerker tail on/off (default ON).
     self.tailButtons={}
-    for i,opt in ipairs({{tail=false,label="No tail"},{tail=true,label="Tail"}}) do
+    for i,opt in ipairs({{tail=true,label="Tail"},{tail=false,label="No tail"}}) do
         local button=ISButton:new(16+(i-1)*156,self.tailY,150,30,opt.label,self,WTAGarouCoatWindow.chooseTail)
         button.tail=opt.tail; button.baseLabel=opt.label
         button:initialise(); self:addChild(button)
         markSelected(button,self.crinosTail==opt.tail)
-        button:setTooltip(opt.tail and "Crinos grows a tail." or "Tail-less Crinos.")
+        button:setTooltip(opt.tail and "Berzerker form grows a wolf tail." or "Tail-less Berzerker form.")
         self.tailButtons[#self.tailButtons+1]=button
+    end
+    -- 0.5.7: Berzerker digitigrade vs human legs (default Digitigrade).
+    self.legsButtons={}
+    for i,opt in ipairs({{legs=true,label="Digitigrade"},{legs=false,label="Human legs"}}) do
+        local button=ISButton:new(16+(i-1)*156,self.legsY,150,30,opt.label,self,WTAGarouCoatWindow.chooseLegs)
+        button.legs=opt.legs; button.baseLabel=opt.label
+        button:initialise(); self:addChild(button)
+        markSelected(button,self.crinosLegs==opt.legs)
+        button:setTooltip(opt.legs
+            and "Clawed digitigrade wolf legs in Berzerker form; lower-body clothing and footwear are hidden."
+            or "Human legs in Berzerker form; lower-body clothing and footwear stay visible.")
+        self.legsButtons[#self.legsButtons+1]=button
+    end
+    -- 0.5.7: Near-Human wolf head toggle (Garou only; default Human head).
+    self.glabroHeadButtons={}
+    if not self.cursed and self.glabroHeadY then
+        for i,opt in ipairs({{head=false,label="Human head"},{head=true,label="Wolf head"}}) do
+            local button=ISButton:new(16+(i-1)*156,self.glabroHeadY,150,30,opt.label,self,WTAGarouCoatWindow.chooseGlabroHead)
+            button.head=opt.head; button.baseLabel=opt.label
+            button:initialise(); self:addChild(button)
+            markSelected(button,self.glabroHead==opt.head)
+            button:setTooltip(opt.head
+                and "Applies the Berzerker wolf head to Near-Human form."
+                or "Standard Near-Human head with your character's hair and face.")
+            self.glabroHeadButtons[#self.glabroHeadButtons+1]=button
+        end
     end
     self:refreshLock()
 end
@@ -160,7 +244,10 @@ function WTAGarouCoatWindow:refreshLock()
         if auspiceLocked then b:setTooltip("Locked in. Your baseline Rage was confirmed.") end
     end
     if self.confirmButton then
-        if locked and auspiceLocked then
+        if self.cursed then
+            self.confirmButton.enable=not locked and self.coat~=nil
+            if locked then self.confirmButton:setTitle("Confirmed") end
+        elseif locked and auspiceLocked then
             self.confirmButton.enable=false
             self.confirmButton:setTitle("Confirmed")
         elseif locked then
@@ -174,25 +261,38 @@ function WTAGarouCoatWindow:refreshLock()
 end
 function WTAGarouCoatWindow:prerender()
     ISCollapsableWindow.prerender(self)
-    if self.locked then
+    if self.cursed then
+        if self.locked then
+            self:drawText("Coat (locked)",16,self.coatLabelY,0.8,0.8,0.8,1,UIFont.Small)
+        else
+            self:drawText("Coat: pick one, then Confirm below.",16,self.coatLabelY,1,1,1,1,UIFont.Small)
+        end
+    elseif self.locked then
         self:drawText("Origin and coat are locked in.",16,31,0.8,0.8,0.8,1,UIFont.Small)
         self:drawText("Coat (locked)",16,101,0.8,0.8,0.8,1,UIFont.Small)
     else
         self:drawText("Origin: starting / zero-Rage form.",16,31,1,1,1,1,UIFont.Small)
         self:drawText("Coat: pick one, then Confirm below.",16,101,1,1,1,1,UIFont.Small)
     end
-    if self.auspiceLocked then
+    if self.cursed then
+        -- no baseline row
+    elseif self.auspiceLocked then
         self:drawText("Baseline Rage (locked)",16,self.auspiceLabelY,0.8,0.8,0.8,1,UIFont.Small)
     else
         self:drawText("Baseline Rage (hover a number for details)",16,self.auspiceLabelY,1,1,1,1,UIFont.Small)
     end
-    self:drawText("Wolf Gear (saves immediately, change any time)",16,self.gearY-23,1,1,1,1,UIFont.Small)
-    self:drawText("Crinos Tail (saves immediately, change any time)",16,self.tailY-23,1,1,1,1,UIFont.Small)
+    self:drawText("Wolf Gear (saves immediately, change any time)",16,self.gearY-21,1,1,1,1,UIFont.Small)
+    self:drawText("Berzerker Tail (saves immediately, change any time)",16,self.tailY-21,1,1,1,1,UIFont.Small)
+    self:drawText("Berzerker Legs (saves immediately, change any time)",16,self.legsY-21,1,1,1,1,UIFont.Small)
+    if not self.cursed and self.glabroHeadY then
+        self:drawText("Near-Human Head (saves immediately, change any time)",16,self.glabroHeadY-21,1,1,1,1,UIFont.Small)
+    end
     self:drawText(Coat.footerText(self.locked),16,self.footerY,0.8,0.8,0.8,1,UIFont.Small)
     -- Heavier (2 px) outline around whichever option is selected in each row.
     if self.drawRectBorder then
         local c=Coat.SELECTED_BORDER
-        for _,list in ipairs({self.trueButtons or {},self.coatButtons or {},self.auspiceButtons or {},self.gearButtons or {}}) do
+        for _,list in ipairs({self.trueButtons or {},self.coatButtons or {},self.auspiceButtons or {},
+                self.gearButtons or {},self.tailButtons or {},self.legsButtons or {},self.glabroHeadButtons or {}}) do
             for _,b in ipairs(list) do
                 if b.selected and b.getX then
                     local bx,by,bw,bh=b:getX(),b:getY(),b:getWidth(),b:getHeight()
@@ -225,12 +325,46 @@ end
 function WTAGarouCoatWindow:chooseTail(button)
     local player=self.player
     if player:isDead() or not WTAGarou.HasGarouTrait(player) then self:close(); return end
-    WTAGarou.Net.ToServer(player,"SelectCrinosTail",{tail=button.tail==true})
+    local wanted=(button.tail==true)
+    local changed=(wanted~=self.crinosTail)
+    self:updateTail(wanted)
+    WTAGarou.Net.ToServer(player,"SelectCrinosTail",{tail=wanted})
+    if changed then Coat.playCosmeticWhoosh(player) end
 end
 function WTAGarouCoatWindow:updateTail(on)
     self.crinosTail=WTAGarou.CrinosTailOn(on)
     for _,button in ipairs(self.tailButtons or {}) do
         markSelected(button,button.tail==self.crinosTail)
+    end
+end
+function WTAGarouCoatWindow:chooseLegs(button)
+    local player=self.player
+    if player:isDead() or not WTAGarou.HasGarouTrait(player) then self:close(); return end
+    local wanted=(button.legs==true)
+    local changed=(wanted~=self.crinosLegs)
+    self:updateLegs(wanted)
+    WTAGarou.Net.ToServer(player,"SelectCrinosLegs",{legs=wanted})
+    if changed then Coat.playCosmeticWhoosh(player) end
+end
+function WTAGarouCoatWindow:updateLegs(on)
+    self.crinosLegs=WTAGarou.CrinosLegsOn(on)
+    for _,button in ipairs(self.legsButtons or {}) do
+        markSelected(button,button.legs==self.crinosLegs)
+    end
+end
+function WTAGarouCoatWindow:chooseGlabroHead(button)
+    local player=self.player
+    if self.cursed or player:isDead() or not WTAGarou.HasGarouTrait(player) then self:close(); return end
+    local wanted=(button.head==true)
+    local changed=(wanted~=self.glabroHead)
+    self:updateGlabroHead(wanted)
+    WTAGarou.Net.ToServer(player,"SelectGlabroHead",{head=wanted})
+    if changed then Coat.playCosmeticWhoosh(player) end
+end
+function WTAGarouCoatWindow:updateGlabroHead(on)
+    self.glabroHead=WTAGarou.GlabroHeadOn(on)
+    for _,button in ipairs(self.glabroHeadButtons or {}) do
+        markSelected(button,button.head==self.glabroHead)
     end
 end
 function WTAGarouCoatWindow:chooseAuspice(button)
@@ -254,6 +388,21 @@ end
 function WTAGarouCoatWindow:confirm()
     local player=self.player
     if player:isDead() or not WTAGarou.HasGarouTrait(player) then self:close(); return end
+    if self.cursed then
+        if self.locked or not WTAGarou.ValidWolfCoat(self.coat) then return end
+        local text=string.format("Are you sure?\n\nCoat: %s\n\nThis locks for this character. Wolf gear and cosmetics can still be changed.",
+            WTAGarou.WolfCoats[self.coat].label)
+        if ISModalDialog then
+            local w,h=340,160
+            local modal=ISModalDialog:new(self.x+(self.width-w)/2,self.y+(self.height-h)/2,w,h,text,true,self,WTAGarouCoatWindow.onConfirmDialog)
+            modal:initialise(); modal:addToUIManager()
+            if modal.setAlwaysOnTop then modal:setAlwaysOnTop(true) end
+            self.modal=modal
+        else
+            self:onConfirmDialog({internal="YES"})
+        end
+        return
+    end
     if self.auspiceLocked or not WTAGarou.ValidAuspice(self.auspice) then return end
     if not self.locked and not WTAGarou.ValidWolfCoat(self.coat) then return end
     local a=WTAGarou.AuspiceByKey(self.auspice)
@@ -261,7 +410,7 @@ function WTAGarouCoatWindow:confirm()
     if self.locked then
         text=string.format("Are you sure?\n\nBaseline Rage: %d (%s)\n\nThis locks for this character.",a.baseline,a.moon)
     else
-        text=string.format("Are you sure?\n\nOrigin: %s\nCoat: %s\nBaseline Rage: %d (%s)\n\nThese lock for this character. Wolf gear can still be changed.",
+        text=string.format("Are you sure?\n\nOrigin: %s\nCoat: %s\nBaseline Rage: %d (%s)\n\nThese lock for this character. Wolf gear and cosmetics can still be changed.",
             WTAGarou.TrueFormLabel(self.trueForm),WTAGarou.WolfCoats[self.coat].label,a.baseline,a.moon)
     end
     if ISModalDialog then
@@ -279,8 +428,16 @@ function WTAGarouCoatWindow:onConfirmDialog(button)
     if not button or button.internal~="YES" then return end
     local player=self.player
     if player:isDead() or not WTAGarou.HasGarouTrait(player) then self:close(); return end
-    if self.auspiceLocked or not WTAGarou.ValidAuspice(self.auspice) then return end
     local d=WTAGarou.GetData(player)
+    if self.cursed then
+        if self.locked or not WTAGarou.ValidWolfCoat(self.coat) then return end
+        WTAGarou.Net.ToServer(player,"SelectWolfCoat",{coat=self.coat,trueForm="Homid",confirm=true})
+        if WTAGarou.IdentityLocked(d) then
+            self:applyLock({identityLocked=true,coat=d.wolfCoat,trueForm=d.trueForm,auspiceLocked=true})
+        end
+        return
+    end
+    if self.auspiceLocked or not WTAGarou.ValidAuspice(self.auspice) then return end
     if self.locked then
         -- Pre-0.4.45 save: the coat/true form are already locked, send them back unchanged.
         WTAGarou.Net.ToServer(player,"SelectWolfCoat",{coat=d.wolfCoat,trueForm=d.trueForm,auspice=self.auspice,confirm=true})
@@ -312,7 +469,7 @@ function WTAGarouCoatWindow:applyLock(args)
     self:refreshLock()
 end
 function Coat.open(player)
-    if not player or player:isDead() or not WTAGarou.HasGarouTrait(player) then return end
+    if not player or player:isDead() or not showWerewolfUI(player) then return end
     if windows[player] then windows[player]:close() end
     local window=WTAGarouCoatWindow:new(player)
     window:initialise(); window:addToUIManager()
@@ -322,6 +479,8 @@ function Coat.receive(args, recipient)
     if type(args)~="table" or (args.coat~="" and not WTAGarou.ValidWolfCoat(args.coat)) then return end
     if args.wolfGearVariant~=nil and not WTAGarou.ValidWolfGear(args.wolfGearVariant) then return end
     if args.crinosTail~=nil and type(args.crinosTail)~="boolean" then return end
+    if args.crinosLegs~=nil and type(args.crinosLegs)~="boolean" then return end
+    if args.glabroHead~=nil and type(args.glabroHead)~="boolean" then return end
     local player=recipient
     if not player and WTAGarou.Net.IsSinglePlayer() then
         player=getSpecificPlayer(tonumber(args.playerNum) or 0)
@@ -336,7 +495,9 @@ function Coat.receive(args, recipient)
     ready[player]=true
     local data=WTAGarou.GetData(player)
     data.wolfGearVariant=WTAGarou.WolfGearKey(args.wolfGearVariant)
-    if args.crinosTail~=nil then data.crinosTail=args.crinosTail==true or nil end
+    if args.crinosTail~=nil then data.crinosTail=(args.crinosTail==true) end
+    if args.crinosLegs~=nil then data.crinosLegs=(args.crinosLegs==true) end
+    if args.glabroHead~=nil then data.glabroHead=args.glabroHead==true or nil end
     data.wolfCoat=args.coat~="" and args.coat or nil
     if WTAGarou.ValidTrueForm(args.trueForm) then data.trueForm=args.trueForm end
     data.identityLocked=args.identityLocked==true or nil
@@ -347,6 +508,8 @@ function Coat.receive(args, recipient)
     if windows[player] then
         windows[player]:updateGear(data.wolfGearVariant)
         windows[player]:updateTail(data.crinosTail)
+        windows[player]:updateLegs(data.crinosLegs)
+        windows[player]:updateGlabroHead(data.glabroHead)
         windows[player]:applyLock(args)
     end
     if WTAGarou.ValidWolfCoat(args.coat) then
@@ -358,7 +521,7 @@ function Coat.receive(args, recipient)
 end
 Events.OnPlayerUpdate.Add(function(player)
     if player.isLocalPlayer and not player:isLocalPlayer() then return end
-    if prompted[player] or player:isDead() or not WTAGarou.HasGarouTrait(player) then return end
+    if prompted[player] or player:isDead() or not showWerewolfUI(player) then return end
     if not WTAGarou.Net.IsSinglePlayer() and not ready[player] then
         local now=getTimestamp()
         if not requested[player] or now-requested[player]>=5 then
@@ -385,5 +548,5 @@ function WTAGarouCoatWindow:close()
 end
 Events.OnPlayerDeath.Add(function(player)
     if windows[player] then windows[player]:close(); windows[player]=nil end
-    ready[player]=nil; requested[player]=nil; prompted[player]=nil
+    ready[player]=nil; requested[player]=nil; prompted[player]=nil; lastCosmeticWhoosh[player]=nil
 end)

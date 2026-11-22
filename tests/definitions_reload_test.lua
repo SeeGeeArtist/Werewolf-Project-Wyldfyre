@@ -82,4 +82,25 @@ check(math.abs(WTAGarou.ContentPullPerSecond(true,true,true)-0.105)<1e-9,"Well F
 check(WTAGarou.CorpseCarry.grappleForward("Lupus")==0.7 and WTAGarou.CorpseCarry.grappleForward("Hispo")==1.0,"carry extras untouched")
 check(WTAGarou.CorpseCarry.shoulderPickupDistance("Lupus")==1.0 and WTAGarou.CorpseCarry.shoulderPickupDistance("Hispo")==1.3,"shoulders ground grab held at the carry distance (0.3 + extra)")
 check(WTAGarou.CorpseCarry.shoulderPickupDistance("Crinos")==0,"non-wolf forms: no override")
+-- 0.5.85 / 0.5.9: per-form wolfHeadScale + reload-safe ShiftGore/ShiftBlood
+check(WTAGarou.VERSION=="0.5.9","version bumped to 0.5.9")
+check(math.abs(WTAGarou.WolfHeadScaleFor("Glabro")-0.62)<1e-9
+    and math.abs(WTAGarou.WolfHeadScaleFor("Crinos")-0.60)<1e-9
+    and math.abs(WTAGarou.WolfHeadScaleFor("Homid")-0.60)<1e-9,"0.5.85 default wolfHeadScale per form")
+WTAGarou.FormData.Glabro.wolfHeadScale=0.05
+check(math.abs(WTAGarou.WolfHeadScaleFor("Glabro")-0.20)<1e-9,"wolfHeadScale lower clamp 0.20")
+WTAGarou.FormData.Glabro.wolfHeadScale=4.5
+check(math.abs(WTAGarou.WolfHeadScaleFor("Glabro")-2.00)<1e-9,"wolfHeadScale upper clamp 2.00")
+local sentinel = function() return "alive" end
+WTAGarou.ShiftGore.sentinel = sentinel
+WTAGarou.ShiftGore.IN_FRACTION = 0.9
+WTAGarou.ShiftGore.FADE_SECONDS = 9.0
+loadDefinitions()
+check(math.abs(WTAGarou.WolfHeadScaleFor("Glabro")-0.62)<1e-9,"reload restores Definitions wolfHeadScale")
+check(WTAGarou.ShiftGore.sentinel == sentinel
+    and WTAGarou.ShiftGore.IN_FRACTION == 0.5
+    and WTAGarou.ShiftGore.FADE_SECONDS == 1.0
+    and WTAGarou.ShiftBlood.HEAVY.droplets > WTAGarou.ShiftBlood.LIGHT.droplets,
+    "reload updates ShiftGore/ShiftBlood values in place without wiping runtime functions")
+WTAGarou.ShiftGore.sentinel = nil
 print("PASS: "..n.." Definitions reload assertions.")

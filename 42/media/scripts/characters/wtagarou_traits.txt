@@ -82,7 +82,6 @@ module Base
         Cost = 8,
         UIName = UI_trait_Garou,
         UIDescription = UI_trait_GarouDesc,
-        MutuallyExclusiveTraits = base:weak;base:feeble;base:obese;base:unfit;base:asthmatic;base:illiterate;base:slowhealer;base:lighteater;base:very underweight,
         GrantedTraits = base:fasthealer;base:heartyappetite;base:nightvision,
         XPBoosts = Fitness=2;Strength=2;Sneak=2;Nimble=2;Lightfoot=2;Sprinting=3;Tracking=3,
     }

@@ -5,6 +5,7 @@ require "WTAGarouWolfCoats"
 require "WTAGarouWolfGear"
 require "WTAGarouCrinosAttack"
 require "WTAGarouShiftScale"
+require "WTAGarouShiftGore"
 WTAGarou.Visual = WTAGarou.Visual or {}
 local Visual = WTAGarou.Visual
 
@@ -38,13 +39,15 @@ local function coatTextures(coat)
     local fallback=WTAGarou.WolfCoats.default
     return entry.crinosBody or fallback.crinosBody, entry.crinosHead or fallback.crinosHead, entry.path or fallback.path
 end
--- 0.4.67: digitigrade legs are part of every Crinos; the tail is the
--- player's choice (data.crinosTail, synced in the VisualSnapshot rows for
--- remote players). Returns legs, tail ("" = none) for the coat.
-local function coatParts(coat, tailOn)
+-- 0.4.67 / 0.5.7: Berzerker digitigrade legs (data.crinosLegs, default ON)
+-- and tail (data.crinosTail, default ON) are per-character choices, and
+-- Near-Human may optionally use the wolf head mechanics (data.glabroHead,
+-- default OFF) with human legs ("", ""). Synced in VisualSnapshot rows.
+local function coatParts(coat, tailOn, legsOn)
     local entry=(WTAGarou.WolfCoats or {})[coat] or WTAGarou.WolfCoats.default
     local fallback=WTAGarou.WolfCoats.default
-    local legs=entry.crinosLegs or fallback.crinosLegs or ""
+    local wantLegs=WTAGarou.CrinosLegsOn(legsOn)
+    local legs=wantLegs and (entry.crinosLegs or fallback.crinosLegs or "") or ""
     local tail=tailOn and (entry.crinosTail or fallback.crinosTail) or ""
     return legs, tail
 end
@@ -56,15 +59,39 @@ local function tailWanted(player)
     return WTAGarou.CrinosTailOn(md.WTAGarou and md.WTAGarou.crinosTail)
 end
 Visual.tailWanted = tailWanted
+local function legsWanted(player)
+    local remote = remoteStates[player]
+    if remote then return WTAGarou.CrinosLegsOn(remote.crinosLegs) end
+    local md = player.getModData and player:getModData() or {}
+    return WTAGarou.CrinosLegsOn(md.WTAGarou and md.WTAGarou.crinosLegs)
+end
+Visual.legsWanted = legsWanted
+local function glabroHeadWanted(player)
+    local remote = remoteStates[player]
+    if remote then return WTAGarou.GlabroHeadOn(remote.glabroHead) end
+    local md = player.getModData and player:getModData() or {}
+    return WTAGarou.GlabroHeadOn(md.WTAGarou and md.WTAGarou.glabroHead)
+end
+Visual.glabroHeadWanted = glabroHeadWanted
 
 local function refreshCrinos(player,form,coat,force)
     if not (WTAGarouJava and WTAGarouJava.setCrinosCosmetics) then return end
     local body,head=coatTextures(coat)
-    local legs,tail=coatParts(coat, tailWanted(player))
+    local isCrinos=(form=="Crinos")
+    local isGlabro=(form=="Glabro")
+    local wantWolfHead=isCrinos or (isGlabro and glabroHeadWanted(player))
+    local legs,tail="",""
+    if isCrinos then
+        legs,tail=coatParts(coat, tailWanted(player), legsWanted(player))
+    end
     local parts=WTAGarouJava.setCrinosCosmeticsParts~=nil
-    if not parts then legs,tail="","" end
-    local enabled=WTAGarou.EnableCrinosCosmetics == true and form=="Crinos"
-    local key=tostring(enabled)..":"..tostring(body)..":"..tostring(head)..":"..legs..":"..tail
+    local scaled=WTAGarouJava.setCrinosCosmeticsScaled~=nil
+    if not (parts or scaled) then legs,tail="","" end
+    local headArg=wantWolfHead and head or ""
+    local enabled=WTAGarou.EnableCrinosCosmetics == true and (isCrinos or (isGlabro and (wantWolfHead or scaled)))
+    local headScale=WTAGarou.WolfHeadScaleFor and WTAGarou.WolfHeadScaleFor(form) or 0.6
+    local scaleSuffix=scaled and (":"..string.format("%.3f", headScale)) or ""
+    local key=tostring(enabled)..":"..tostring(body)..":"..tostring(headArg)..":"..legs..":"..tail..scaleSuffix
     local state=crinosStates[player]
     local now=nowSeconds()
     if not force and state and state.key==key then
@@ -72,10 +99,12 @@ local function refreshCrinos(player,form,coat,force)
         if now-state.firstAt>=Visual.PENDING_GIVE_UP_S then return end
     end
     local ok,result
-    if parts then
-        ok,result=pcall(WTAGarouJava.setCrinosCosmeticsParts,player,enabled,body,head,legs,tail)
+    if scaled then
+        ok,result=pcall(WTAGarouJava.setCrinosCosmeticsScaled,player,enabled,body,headArg,legs,tail,headScale)
+    elseif parts then
+        ok,result=pcall(WTAGarouJava.setCrinosCosmeticsParts,player,enabled,body,headArg,legs,tail)
     else
-        ok,result=pcall(WTAGarouJava.setCrinosCosmetics,player,enabled,body,head)
+        ok,result=pcall(WTAGarouJava.setCrinosCosmetics,player,enabled,body,headArg)
     end
     if not ok then result="failed" end
     local same=(state and state.key==key and not force)
@@ -92,6 +121,7 @@ Visual.refreshCrinos = refreshCrinos
 -- from Visual.refresh until "ready"; logs once per outcome.
 local preloadStates = {}
 local function preload(player, coat)
+    if WTAGarou.ShiftGore and WTAGarou.ShiftGore.preload then WTAGarou.ShiftGore.preload() end
     if not (WTAGarouJava and WTAGarouJava.preloadForms) then return nil end
     local body,head,path=coatTextures(coat)
     local key=tostring(body)..":"..tostring(head)..":"..tostring(path)
@@ -587,6 +617,7 @@ end
 function Visual.clear(player)
     if not player then return end
     WTAGarou.ShiftScale.clear(player)
+    if WTAGarou.ShiftGore then WTAGarou.ShiftGore.clear(player) end
     WTAGarou.CrinosAttack.clear(player)
     if javaReady() then WTAGarouJava.clear(player) end
     scales[player] = nil
@@ -626,6 +657,7 @@ function Visual.refresh(player, force)
             WTAGarouJava.setWolfTexture(player,entry.path)
         else WTAGarouJava.setWolfCoat(player,coat) end
     end
+    if WTAGarou.ShiftGore then WTAGarou.ShiftGore.apply(player, force) end
     if WTAGarou.EnableJavaScale then
         local scale, changing = WTAGarou.ShiftScale.value(player, form, fd.modelScale or 1.0)
         applyScale(player, scale, force, changing)
@@ -785,15 +817,20 @@ end
 function Visual.setRemoteState(player, state, force)
     if not player or not player.isLocalPlayer or player:isLocalPlayer() then return end
     remoteStates[player] = state
-    if state then WTAGarou.ShiftScale.remote(player, state.shift, state.form, state.shiftReceivedAt) end
+    if state then
+        WTAGarou.ShiftScale.remote(player, state.shift, state.form, state.shiftReceivedAt)
+        if WTAGarou.ShiftGore then WTAGarou.ShiftGore.remote(player, state.shift, state.shiftReceivedAt) end
+    end
     if not state then Visual.clear(player)
     else Visual.refresh(player, force) end
 end
 
 function Visual.refreshShiftScale(player)
     local remote = remoteStates[player]
-    if not remote or not remote.alive or not remote.garou or not WTAGarou.EnableJavaScale then return end
+    if not remote or not remote.alive or not remote.garou then return end
     if player:isDead() then Visual.clear(player); return end
+    if WTAGarou.ShiftGore then WTAGarou.ShiftGore.apply(player) end
+    if not WTAGarou.EnableJavaScale then return end
     local base = WTAGarou.GetForm(remote.form).modelScale or 1
     local scale, changing = WTAGarou.ShiftScale.value(player, remote.form, base)
     applyScale(player, scale, false, changing)

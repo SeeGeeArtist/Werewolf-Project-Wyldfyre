@@ -66,7 +66,7 @@ public final class CrinosFaceVisuals {
         // by leave() so a nested texture init never clears the population's).
         Boolean oldLegs=LEGS.get();
         LEGS.set(CrinosCosmetics.legsOnBody(body));
-        return new Object[]{enter(CrinosCosmetics.ownsBody(body)), oldLegs};
+        return new Object[]{enter(CrinosCosmetics.headOnBody(body)), oldLegs};
     }
 
     public static boolean hidden(Object visual) {

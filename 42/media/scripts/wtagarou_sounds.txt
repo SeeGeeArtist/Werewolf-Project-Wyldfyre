@@ -78,7 +78,10 @@ module WTAGarou
         }
     }
 
-    /* The Crinos shift completes (channelled or Rage-forced). */
+    /* The Crinos shift completes (channelled or Rage-forced).
+       0.5.4: players hear it to 20 tiles (was 35). Zombies hear the
+       matching 20-tile world noise the server adds on completion
+       (WTAGarou.CrinosShiftBurst.NOISE_RADIUS). */
     sound WTAGarou_CrinosShift
     {
         category = Player,
@@ -91,7 +94,7 @@ module WTAGarou
             volume = 1.00,
             pitch = 1.00,
             distanceMin = 5,
-            distanceMax = 35,
+            distanceMax = 20,
         }
     }
 
@@ -334,7 +337,7 @@ module WTAGarou
             volume = 0.80,
             pitch = 1.00,
             distanceMin = 3,
-            distanceMax = 18,
+            distanceMax = 20,
         }
     }
 

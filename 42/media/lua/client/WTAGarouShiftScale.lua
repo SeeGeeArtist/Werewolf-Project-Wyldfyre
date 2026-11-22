@@ -137,6 +137,8 @@ function S.validRemote(shift)
         and (shift.mode == "channel" or shift.mode == "return")
         and type(shift.value) == "number" and shift.value >= 0.5 and shift.value <= 2
         and type(shift.remaining) == "number" and shift.remaining >= 0 and shift.remaining <= 1
+        and (shift.gore == nil or (type(shift.gore) == "number" and shift.gore == shift.gore
+            and shift.gore >= 0 and shift.gore <= 1))
 end
 
 -- Validated server-only descriptors; never write remote gameplay modData.

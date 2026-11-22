@@ -25,3 +25,6 @@ WTAGarouRegistries.SilverAmmo = itemTag("wtagarou:silverammo")
 -- without competing with the forge recipe's own hammer slot.
 WTAGarouRegistries.Coatable = itemTag("wtagarou:coatable")
 WTAGarouRegistries.Forgeable = itemTag("wtagarou:forgeable")
+
+-- 0.5.4: the Cursed Werewolf (Hollywood-style) trait.
+WTAGarouTraits.Cursed = CharacterTrait.register("wtagarou:cursed")

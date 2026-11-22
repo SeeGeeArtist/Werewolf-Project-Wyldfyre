@@ -200,4 +200,24 @@ check(not pending and requests==1,"stale form edge consumed without sending")
 player.data.WTAGarou.form="Crinos"; player.dead=true; pending=true
 WTAGarou.CrinosRoar.onUpdate(player)
 check(not pending and requests==1,"dead player cannot request roar")
+-- 0.5.4: the completed Crinos shift makes a 20-tile zombie noise.
+player.dead=false
+local shiftNoise={}
+addSound=function(p,x,y,z,r,v) shiftNoise[#shiftNoise+1]={p=p,r=r,v=v} end
+server,client=false,false
+B.onCompleted(player,"Homid","Crinos")
+check(#shiftNoise==1 and shiftNoise[1].p==player and shiftNoise[1].r==20 and shiftNoise[1].v==20,"SP: completed shift noise 20 tiles")
+server=true
+B.onCompleted(player,"Homid","Crinos")
+check(#shiftNoise==2,"MP server: completed shift noise")
+server,client=false,true
+B.onCompleted(player,"Homid","Crinos")
+check(#shiftNoise==2,"MP client never adds the noise")
+client=false
+B.onCompleted(player,"Crinos","Crinos"); B.onCompleted(player,"Homid","Hispo")
+check(#shiftNoise==2,"only a shift INTO Crinos is loud")
+WTAGarou.CrinosShiftBurst.ENABLED=false
+B.onCompleted(player,"Homid","Crinos")
+check(#shiftNoise==3,"noise does not depend on the stagger switch")
+WTAGarou.CrinosShiftBurst.ENABLED=true
 print("PASS: "..n.." Crinos burst filtering/authority/replay assertions.")

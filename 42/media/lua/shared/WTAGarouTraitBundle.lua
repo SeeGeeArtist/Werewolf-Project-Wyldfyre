@@ -4,8 +4,8 @@ WTAGarou = WTAGarou or {}
 WTAGarou.TraitBundle = WTAGarou.TraitBundle or {}
 local B = WTAGarou.TraitBundle
 
-local function resolve()
-    local garou = WTAGarouTraits and WTAGarouTraits.Garou
+local function resolve(main)
+    local garou = main or (WTAGarouTraits and WTAGarouTraits.Garou)
     local T = CharacterTrait
     if not garou or not T then return nil end
     local list = {
@@ -24,12 +24,21 @@ end
 -- commands and reconnects cannot stack the trait's XP modifiers.
 -- Do not apply creation-time skill levels, reset XP, or strip unrelated
 -- creation-screen exclusions from an already played character.
-function B.apply(player, removing)
+-- 0.5.4: kind "cursed" is the Cursed Werewolf trait. 0.5.5: it brings the
+-- same companions as the Garou (Cat's Eyes, Fast Healer, Hearty Appetite,
+-- clearing Slow Healer and Light Eater); it has no skill boosts. Removing
+-- either kind removes only its own trait, the companions stay.
+function B.apply(player, removing, kind)
     if not player or not player.getCharacterTraits or not player.modifyTraitXPBoost then
         return false, "Character trait API unavailable."
     end
     local list
-    if removing then
+    if kind == "cursed" then
+        local trait = WTAGarouTraits and WTAGarouTraits.Cursed
+        if not trait then return false, "Cursed Werewolf trait registry unavailable; nothing granted." end
+        if removing then list = {{trait = trait, wanted = false}}
+        else list = resolve(trait) end
+    elseif removing then
         local trait = WTAGarouTraits and WTAGarouTraits.Garou
         if trait then list = {{trait = trait, wanted = false}} end
     else

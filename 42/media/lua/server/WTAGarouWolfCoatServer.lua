@@ -2,24 +2,57 @@ require "WTAGarouWolfCoats"
 require "WTAGarouWolfGear"
 require "WTAGarouNet"
 require "WTAGarouState"
+local function replyPayload(player, data, identityLocked, auspiceLocked)
+    return {
+        coat=WTAGarou.ValidWolfCoat(data.wolfCoat) and data.wolfCoat or "",
+        playerNum=player:getPlayerNum(), onlineID=player:getOnlineID(),
+        trueForm=data.trueForm or "", form=data.form,
+        wolfGearVariant=WTAGarou.WolfGearKey(data.wolfGearVariant),
+        crinosTail=WTAGarou.CrinosTailOn(data.crinosTail),
+        crinosLegs=WTAGarou.CrinosLegsOn(data.crinosLegs),
+        glabroHead=WTAGarou.GlabroHeadOn(data.glabroHead),
+        identityLocked=identityLocked,
+        auspice=data.auspice,
+        auspiceLocked=auspiceLocked,
+    }
+end
 local function handleWolfCoat(module, command, player, args)
     if module ~= "WTAGarou" or (command ~= "SelectWolfCoat" and command ~= "RequestWolfCoat"
-            and command ~= "SelectWolfGear" and command ~= "SelectCrinosTail") then return end
+            and command ~= "SelectWolfGear" and command ~= "SelectCrinosTail"
+            and command ~= "SelectCrinosLegs" and command ~= "SelectGlabroHead") then return end
     if not player or player:isDead() or not WTAGarou.HasGarouTrait(player) then return end
     if command == "SelectWolfCoat" and (type(args) ~= "table" or not WTAGarou.ValidWolfCoat(args.coat)) then return end
     if command=="SelectWolfCoat" and args.trueForm~=nil and not WTAGarou.ValidTrueForm(args.trueForm) then return end
     if command=="SelectWolfCoat" and args.auspice~=nil and not WTAGarou.ValidAuspice(args.auspice) then return end
     if command=="SelectWolfGear" and (type(args)~="table" or not WTAGarou.ValidWolfGear(args.variant)) then return end
     if command=="SelectCrinosTail" and (type(args)~="table" or type(args.tail)~="boolean") then return end
+    if command=="SelectCrinosLegs" and (type(args)~="table" or type(args.legs)~="boolean") then return end
+    if command=="SelectGlabroHead" and (type(args)~="table" or type(args.head)~="boolean") then return end
     -- The sender may choose only their own allowlisted cosmetic, never a
     -- model path, another player's id, form, Rage, or other gameplay state.
     local data = WTAGarou.GetData(player)
+    -- 0.5.4: a cursed werewolf picks only the coat. Origin is always human
+    -- and there is no baseline Rage, so both lock with the coat.
+    if command=="SelectWolfCoat" and WTAGarou.IsCursed and WTAGarou.IsCursed(player) then
+        args={coat=args.coat,trueForm="Homid"}
+        data.auspice=nil
+        data.auspiceLocked=true
+    end
     if command=="SelectWolfGear" then
         data.wolfGearVariant=args.variant
     end
-    -- 0.4.67: tail on/off never locks (like gear); nil = off keeps old saves tail-less.
+    -- 0.4.67 / 0.5.7: cosmetic toggles never lock (like gear). Tail and
+    -- digitigrade legs default ON (stored as explicit booleans once toggled);
+    -- Near-Human wolf head defaults OFF (true or nil).
     if command=="SelectCrinosTail" then
-        data.crinosTail=args.tail==true or nil
+        data.crinosTail=(args.tail==true)
+    end
+    if command=="SelectCrinosLegs" then
+        data.crinosLegs=(args.legs==true)
+    end
+    if command=="SelectGlabroHead" then
+        if WTAGarou.IsCursed and WTAGarou.IsCursed(player) then return end
+        data.glabroHead=args.head==true or nil
     end
     if command == "SelectWolfCoat" then
         if data.pendingForm then return end
@@ -34,26 +67,13 @@ local function handleWolfCoat(module, command, player, args)
             data.auspiceLocked=true
             print("[WTAGarou][WolfCoat] baseline Rage confirmed: "..tostring(args.auspice)
                 .." -> "..tostring(WTAGarou.BaselineRage(data)))
-            WTAGarou.Net.ToClient(player, "WolfCoatSelected", {
-                coat=WTAGarou.ValidWolfCoat(data.wolfCoat) and data.wolfCoat or "",
-                playerNum=player:getPlayerNum(), onlineID=player:getOnlineID(),
-                trueForm=data.trueForm or "", form=data.form,
-                wolfGearVariant=WTAGarou.WolfGearKey(data.wolfGearVariant),
-                crinosTail=WTAGarou.CrinosTailOn(data.crinosTail),
-                identityLocked=true, auspice=data.auspice, auspiceLocked=true,
-            })
+            WTAGarou.Net.ToClient(player, "WolfCoatSelected", replyPayload(player, data, true, true))
             return
         end
         if WTAGarou.IdentityLocked(data) then
             print("[WTAGarou][WolfCoat] identity already confirmed; coat/true form change refused")
-            WTAGarou.Net.ToClient(player, "WolfCoatSelected", {
-                coat=WTAGarou.ValidWolfCoat(data.wolfCoat) and data.wolfCoat or "",
-                playerNum=player:getPlayerNum(), onlineID=player:getOnlineID(),
-                trueForm=data.trueForm or "", form=data.form,
-                wolfGearVariant=WTAGarou.WolfGearKey(data.wolfGearVariant),
-                crinosTail=WTAGarou.CrinosTailOn(data.crinosTail),
-                identityLocked=true, auspice=data.auspice, auspiceLocked=WTAGarou.AuspiceLocked(data),
-            })
+            WTAGarou.Net.ToClient(player, "WolfCoatSelected",
+                replyPayload(player, data, true, WTAGarou.AuspiceLocked(data)))
             return
         end
         data.wolfCoat = args.coat
@@ -78,15 +98,8 @@ local function handleWolfCoat(module, command, player, args)
                 .." -> "..tostring(WTAGarou.BaselineRage(data)))
         end
     end
-    WTAGarou.Net.ToClient(player, "WolfCoatSelected", {
-        coat=WTAGarou.ValidWolfCoat(data.wolfCoat) and data.wolfCoat or "",
-        playerNum=player:getPlayerNum(), onlineID=player:getOnlineID(),
-        trueForm=data.trueForm or "", form=data.form,
-        wolfGearVariant=WTAGarou.WolfGearKey(data.wolfGearVariant),
-        crinosTail=WTAGarou.CrinosTailOn(data.crinosTail),
-        identityLocked=WTAGarou.IdentityLocked(data),
-        auspice=data.auspice, auspiceLocked=WTAGarou.AuspiceLocked(data),
-    })
+    WTAGarou.Net.ToClient(player, "WolfCoatSelected",
+        replyPayload(player, data, WTAGarou.IdentityLocked(data), WTAGarou.AuspiceLocked(data)))
 end
 Events.OnClientCommand.Add(handleWolfCoat)
 WTAGarou.Net.RegisterServerHandler(handleWolfCoat)

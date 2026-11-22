@@ -1129,6 +1129,14 @@ public final class WolfRuntime {
             return true;
         } catch (ReflectiveOperationException | RuntimeException error) { return false; }
     }
+    public static Object wolfCharacterForInstance(Object instance) {
+        if (WOLVES.isEmpty() || instance == null) return null;
+        try {
+            Object chr = Reflect.get(instance, "character");
+            Object wolf = modelFor(chr);
+            return (wolf != null && Reflect.get(instance, "model") == wolf) ? chr : null;
+        } catch (ReflectiveOperationException | RuntimeException error) { return null; }
+    }
     /** Snapshot render-data only: no HumanVisual edits, clothing removal, or
      * mutation of shared Model/ModelInstance textures on the render thread.
      * KEEP this per-draw value: RenderList.DrawQueued retains the record until

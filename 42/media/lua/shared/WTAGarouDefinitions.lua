@@ -60,7 +60,7 @@ function WTAGarou.Rich.plain(body)
     out = out:gsub(" +", " "):gsub(" \n", "\n"):gsub("\n ", "\n"):gsub("^ ", ""):gsub(" $", "")
     return out
 end
-WTAGarou.VERSION = "0.5.3"
+WTAGarou.VERSION = "0.5.9"
 
 print("==================================================")
 print("[WTAGarou] Definitions loaded - version " .. WTAGarou.VERSION)
@@ -174,6 +174,7 @@ WTAGarou.FormData = {
         modelScript = "WTAGarou_Glabro",
         modelScriptFemale = "WTAGarou_Glabro_Female",
         modelScale = 1.24, -- 0.4.22: 1.08 x 1.15 (all beast forms +15%, September 27)
+        wolfHeadScale = 0.62, -- 0.5.85: Bip01_Head scale for the optional Near-Human wolf head + rigid headwear (reloadable)
         skinTextureName = nil,
         quadruped = false,
         allowPrimaryHand = true,
@@ -217,6 +218,7 @@ WTAGarou.FormData = {
         modelScript = "WTAGarou_Crinos",
         modelScriptFemale = "WTAGarou_Crinos_Female",
         modelScale = 1.65, -- 0.4.69: trimmed from 1.73 (0.4.68: +20% on 1.44); too tall for doorways upright
+        wolfHeadScale = 0.60, -- 0.5.85: Bip01_Head scale for the Berzerker wolf head + rigid headwear (reloadable)
         skinTextureName = nil,
         quadruped = false,
         allowPrimaryHand = true,
@@ -417,7 +419,8 @@ WTAGarou.ClothingShiftDamage = 15
 -- ---------------------------------------------------------------------------
 WTAGarou.Stealth = {
     Homid  = { footstepMul = 1.0,  spotMul = 1.0, spotMulSneaking = 1.0, wolfSteps = false },
-    Glabro = { footstepMul = 1.0,  spotMul = 1.0, spotMulSneaking = 1.0, wolfSteps = false },
+    -- 0.5.4: Glabro steps 1.25x (louder than a barefoot Hispo, under Crinos).
+    Glabro = { footstepMul = 1.25, spotMul = 1.0, spotMulSneaking = 1.0, wolfSteps = false },
     Hispo  = { footstepMul = 1.0,  spotMul = 1.0, spotMulSneaking = 1.0, wolfSteps = true },
     Lupus  = { footstepMul = 0.5,  spotMul = 0.6, spotMulSneaking = 0.5, wolfSteps = true },
     Crinos = { footstepMul = 1.5,  spotMul = 1.0, spotMulSneaking = 1.0, wolfSteps = false,
@@ -879,6 +882,9 @@ WTAGarou.Rage = {
     -- the last shift) before the dry revert fires. Shifting at exactly the
     -- cost no longer bounces straight back while Rage is still climbing.
     DEPLETED_HOLD_S = 2.0,
+    -- 0.5.8: 0-Rage revert channels back to BaseForm over 2 s by default
+    -- instead of snapping instantly, matching Cursed.SHIFT_SECONDS.
+    DEPLETED_SHIFT_SECONDS = 2,
 }
 
 -- 0.4.45 auspices ("Baseline Rage" on the Werewolf Startup panel). The
@@ -1700,6 +1706,10 @@ WTAGarou.CrinosShiftBurst = {
     -- noise still happen every press; only the stagger waits. The completed
     -- Crinos shift burst is not affected and does not start the timer.
     ROAR_COOLDOWN = 5.0,
+    -- 0.5.4: a completed Crinos shift (chosen or forced) makes a world noise
+    -- zombies hear, NOISE_RADIUS tiles. Matches the player-audible range of
+    -- the WTAGarou_CrinosShift sound (distanceMax in wtagarou_sounds.txt).
+    NOISE_RADIUS = 20,
 }
 
 WTAGarou.Tags = {
@@ -1726,16 +1736,199 @@ WTAGarou.Carry = {
     MOUTH_KEY = "WTAGarou_MouthItem",
 }
 
+-- ---------------------------------------------------------------------------
+-- 0.5.4: two werewolf kinds and three host settings.
+--   Garou (wtagarou:garou)   : the full mod. Never gives or gets lycanthropy.
+--   Cursed (wtagarou:cursed) : Hollywood werewolf. Rage comes only from the
+--                              moon, shifts are forced, and its werewolf-form
+--                              attacks can pass the curse to other players.
+-- A banned trait counts as absent everywhere: the Rage engine clears its
+-- state like a human's. Character creation hides it (client/WTAGarouTraitSettings).
+-- ---------------------------------------------------------------------------
+WTAGarou.CursedTraitId = "wtagarou:cursed"
+WTAGarou.Settings = WTAGarou.Settings or {}
+local function sandboxValue(key)
+    local sv = SandboxVars and SandboxVars.WTAGarou
+    if not sv then return nil end
+    return sv[key]
+end
+function WTAGarou.Settings.AllowGarou() return sandboxValue("AllowGarouTrait") ~= false end
+function WTAGarou.Settings.AllowCursed() return sandboxValue("AllowCursedTrait") ~= false end
+-- Depends on the Cursed setting: no cursed werewolves, no transmission.
+function WTAGarou.Settings.AllowTransmission()
+    return WTAGarou.Settings.AllowCursed() and sandboxValue("AllowLycanthropyTransmission") ~= false
+end
+function WTAGarou.Settings.AllowPact()
+    return WTAGarou.Settings.AllowCursed() and sandboxValue("AllowLycanthropyPact") ~= false
+end
+function WTAGarou.Settings.AllowWaterCurse()
+    return WTAGarou.Settings.AllowCursed() and sandboxValue("AllowLycanthropyWater") ~= false
+end
+function WTAGarou.Settings.BiteChance()
+    local v = tonumber(sandboxValue("LycanthropyBiteChance"))
+    if v == nil then v = 25 end
+    return math.max(0, math.min(100, v))
+end
+
+local function rawTrait(player, trait)
+    if not (trait and player and player.hasTrait) then return nil end
+    local ok, res = pcall(function() return player:hasTrait(trait) end)
+    if ok then return res == true end
+    return nil
+end
+-- The traits as written on the character, ignoring the host settings.
+function WTAGarou.HasGarouTraitRaw(player)
+    if not player then return false end
+    local res = rawTrait(player, _G.WTAGarouTraits and _G.WTAGarouTraits.Garou or nil)
+    if res ~= nil then return res end
+    local md = player.getModData and player:getModData()
+    return md and md.WTAGarou and md.WTAGarou.isGarou == true and not md.WTAGarou.lycanActive or false
+end
+function WTAGarou.HasCursedTraitRaw(player)
+    return rawTrait(player, _G.WTAGarouTraits and _G.WTAGarouTraits.Cursed or nil) == true
+end
+local function lycanActive(player)
+    local md = player and player.getModData and player:getModData()
+    return md and md.WTAGarou and md.WTAGarou.lycanActive == true or false
+end
+
+-- Garou proper. A character with both traits is Garou.
+function WTAGarou.IsGarouProper(player)
+    if not player then return false end
+    return WTAGarou.Settings.AllowGarou() and WTAGarou.HasGarouTraitRaw(player)
+end
+-- Cursed: the trait, or a lycanthropy bite (hidden until it surfaces).
+function WTAGarou.IsCursed(player)
+    if not player or not WTAGarou.Settings.AllowCursed() then return false end
+    if WTAGarou.HasGarouTraitRaw(player) then return false end
+    return WTAGarou.HasCursedTraitRaw(player) or lycanActive(player)
+end
+-- Bitten, curse not surfaced yet: Rage runs, every werewolf UI stays hidden.
+function WTAGarou.LycanHidden(player)
+    if not WTAGarou.IsCursed(player) or WTAGarou.HasCursedTraitRaw(player) then return false end
+    local md = player.getModData and player:getModData()
+    local d = md and md.WTAGarou
+    return not (d and d.lycanRevealed == true)
+end
+-- HUD, radial, startup panel and key binds.
+function WTAGarou.ShowWerewolfUI(player)
+    return WTAGarou.HasGarouTrait(player) and not WTAGarou.LycanHidden(player)
+end
+
+-- "Is this character a werewolf of either kind?" Every older call site uses
+-- this name, so the cursed kind inherits forms, silver, healing and visuals.
 function WTAGarou.HasGarouTrait(player)
     if WTAGarou.IGNORE_TRAIT_GATE then return true end
     if not player then return false end
-    local trait = _G.WTAGarouTraits and _G.WTAGarouTraits.Garou or nil
-    if trait and player.hasTrait then
-        local ok, res = pcall(function() return player:hasTrait(trait) end)
-        if ok then return res == true end
+    return WTAGarou.IsGarouProper(player) or WTAGarou.IsCursed(player)
+end
+
+-- Cursed Rage rules. Rates are per real second.
+WTAGarou.Cursed = {
+    -- 0 -> 100 in 30 s at exposure 1 (clear full moon, deep night, open
+    -- sky) with the infection complete. Scales with exposure x infection.
+    MOON_GAIN_PER_SECOND = 100 / 30,
+    -- The moon's pull at noon. 0: daylight gives no Rage.
+    DAY_SHARE = 0,
+    -- Drain in the wolf forms. Crinos uses the Crinos drain and its
+    -- escalation (WTAGarou.CrinosDrainPerSecond); these are the others.
+    DRAIN_PER_SECOND = { Hispo = -1.0, Lupus = -1.0 },
+    -- Human form: no flat drain; the descent below does that job (0.5.5).
+    HOMID_DRAIN_PER_SECOND = 0,
+    -- 0.5.5: human-form Rage descent, two modes to compare in playtests.
+    -- Switch live with /garou cursedrage threshold|constant (admin / SP).
+    --   threshold: once exposure has stayed under EXPOSURE_BELOW for
+    --     DELAY_SECONDS, Rage falls, easing in over RAMP_SECONDS up to
+    --     PER_SECOND. HALT_SECONDS of exposure at or over EXPOSURE_BELOW stops
+    --     it and the delay starts over the next time you are out of the moon.
+    --   constant: Rage always falls by CONSTANT_PER_SECOND; moonlight
+    --     outpaces it outside, and a minute or two indoors takes 100 to 95.
+    -- Game-speed seconds (fast-forward and sleep speed it up; pause stops it).
+    DESCENT_MODE = "threshold",
+    DESCENT = {
+        EXPOSURE_BELOW = 0.20,
+        DELAY_SECONDS = 6,
+        HALT_SECONDS = 2,
+        RAMP_SECONDS = 4,
+        PER_SECOND = 0.25,
+        CONSTANT_PER_SECOND = 0.05,
+    },
+    -- Resolve: +1% wolf-form drain per level (replaces the Garou contentment
+    -- bonus, which has no cursed counterpart).
+    RESOLVE_DRAIN_BONUS_PER_LEVEL = 0.01,
+    FORMS = { Crinos = true, Hispo = true, Lupus = true },
+    DEFAULT_FORM = "Crinos",
+    -- 0.5.5: every cursed change (into the beast and back to human) is a
+    -- channel of this many seconds.
+    SHIFT_SECONDS = 2,
+    -- Infection ramp when the engine gives no Knox mortality duration.
+    FALLBACK_INCUBATION_HOURS = 48,
+    -- 0.5.6: minimum nighttime moon exposure (60 percent) required to trigger
+    -- Selene's pact when Knox-infected or the tainted natural water curse.
+    CURSE_EXPOSURE_MIN = 0.60,
+    PACT_RESEND_SECONDS = 5,
+}
+
+function WTAGarou.CursedForm(data)
+    local f = data and data.cursedForm
+    if WTAGarou.Cursed.FORMS[f] then return f end
+    return WTAGarou.Cursed.DEFAULT_FORM
+end
+
+-- Infection 0..1. A character made with the trait is fully cursed.
+function WTAGarou.LycanProgress(data, worldHours)
+    if not data or not data.lycanActive then return 1 end
+    if data.lycanRevealed then return 1 end
+    local at, hours = tonumber(data.lycanAt), tonumber(data.lycanHours)
+    if not at or not hours or hours <= 0 then return 1 end
+    local p = ((tonumber(worldHours) or at) - at) / hours
+    if p ~= p or p < 0 then return 0 end
+    if p > 1 then return 1 end
+    return p
+end
+
+-- Net cursed Rage per second (pure). drainOverride: the Crinos drain.
+function WTAGarou.CursedRagePerSecond(form, exposure, progress, resolveLevel, crinosDrain)
+    local C = WTAGarou.Cursed
+    local gain = (C.MOON_GAIN_PER_SECOND or 0) * math.max(0, tonumber(exposure) or 0)
+        * math.max(0, math.min(1, tonumber(progress) or 0))
+    local drain
+    if form == "Crinos" then drain = tonumber(crinosDrain) or -1
+    elseif C.DRAIN_PER_SECOND[form] then drain = C.DRAIN_PER_SECOND[form]
+    else drain = tonumber(C.HOMID_DRAIN_PER_SECOND) or 0 end
+    if form ~= "Homid" and drain < 0 then
+        local lvl = math.max(0, math.min(10, math.floor(tonumber(resolveLevel) or 0)))
+        drain = drain * (1 + lvl * (C.RESOLVE_DRAIN_BONUS_PER_LEVEL or 0))
     end
-    local md = player:getModData()
-    return md and md.WTAGarou and md.WTAGarou.isGarou == true
+    return gain + drain, gain, drain
+end
+
+-- 0.5.5: human-form descent for this step (a value <= 0). Updates the
+-- per-character clocks d.cursedLowFor / d.cursedHighFor (game seconds) in
+-- every form, so leaving a wolf form keeps the right state; the caller
+-- applies the result in Homid only.
+function WTAGarou.CursedDescentPerSecond(d, exposure, dt)
+    local C = WTAGarou.Cursed
+    local D = C.DESCENT or {}
+    dt = math.max(0, tonumber(dt) or 0)
+    if C.DESCENT_MODE == "constant" then
+        d.cursedLowFor, d.cursedHighFor, d.cursedDescending = nil, nil, nil
+        return -math.abs(tonumber(D.CONSTANT_PER_SECOND) or 0)
+    end
+    local below = tonumber(D.EXPOSURE_BELOW) or 0.2
+    if (tonumber(exposure) or 0) >= below then
+        d.cursedHighFor = (d.cursedHighFor or 0) + dt
+        if d.cursedHighFor >= (tonumber(D.HALT_SECONDS) or 2) then d.cursedLowFor = 0 end
+    else
+        d.cursedHighFor = 0
+        d.cursedLowFor = (d.cursedLowFor or 0) + dt
+    end
+    local past = (d.cursedLowFor or 0) - (tonumber(D.DELAY_SECONDS) or 6)
+    if past <= 0 then d.cursedDescending = false; return 0 end
+    d.cursedDescending = true
+    local ramp = tonumber(D.RAMP_SECONDS) or 0
+    local share = ramp > 0 and math.min(1, past / ramp) or 1
+    return -math.abs(tonumber(D.PER_SECOND) or 0) * share
 end
 
 function WTAGarou.CanHoldInHands(formName)
@@ -1754,3 +1947,53 @@ end
 function WTAGarou.GetForm(name)
     return WTAGarou.FormData[name] or WTAGarou.FormData.Homid
 end
+
+WTAGarou.DEFAULT_WOLF_HEAD_SCALE = 0.60
+
+function WTAGarou.WolfHeadScaleFor(formName)
+    local fd = WTAGarou.FormData and WTAGarou.FormData[tostring(formName)]
+    local s = fd and tonumber(fd.wolfHeadScale)
+    if not s or s ~= s or s == math.huge or s == -math.huge or s <= 0 then
+        return WTAGarou.DEFAULT_WOLF_HEAD_SCALE
+    end
+    if s < 0.2 then return 0.2 end
+    if s > 2.0 then return 2.0 end
+    return s
+end
+
+-- 0.5.9: animated dark-red blotchy metamorphosis erosion across all forms and
+-- beast sub-parts (erodes in over the final IN_FRACTION of the shift channel,
+-- erodes out over FADE_SECONDS flat after completion or cancellation), plus
+-- scale-weighted physics blood spatters on shift success (HEAVY when target
+-- modelScale > previous modelScale, LIGHT when scaling down). Updated in place
+-- by defineTable so /garou reload keeps WTAGarouShiftGore.lua's runtime methods.
+defineTable("ShiftGore", {
+    ENABLED = true,
+    STEPS = 12,
+    IN_FRACTION = 0.5,
+    FADE_SECONDS = 1.0,
+})
+
+defineTable("ShiftBlood", {
+    ENABLED = true,
+    HEAVY = {
+        droplets = 10,
+        minVel = 0.55,
+        maxVel = 2.10,
+        floorBig = 2,
+        floorSmall = 5,
+        wallSplats = 3,
+        wallDist = 2,
+        wallAlpha = 0.30,
+    },
+    LIGHT = {
+        droplets = 4,
+        minVel = 0.25,
+        maxVel = 0.95,
+        floorBig = 1,
+        floorSmall = 2,
+        wallSplats = 1,
+        wallDist = 1,
+        wallAlpha = 0.18,
+    },
+})

@@ -71,15 +71,19 @@ public class CrinosFaceVisualsTest {
         for(String location:new String[]{"base:Hat","base:FullHat","base:Jacket","base:UpperArm_Left",
                 "base:Bandage","base:Ears","base:Neck","base:Necklace","base:Nose","base:Shoes","base:Socks"})
             check(!CrinosFaceVisuals.hidden(visual(location)),"preserve "+location);
-        // Footwear is hidden only inside a population scope whose character has the legs on.
+        // Footwear and tights/legwear are hidden only inside a population scope whose character has the legs on.
         Object prevScope=CrinosFaceVisuals.enterPopulation(new Object(),null);
         check(!CrinosFaceVisuals.hidden(visual("base:Shoes")),"no legs: shoes stay");
         check(!CrinosFaceVisuals.hidden(visual("base:Pants")),"no legs: pants stay");
+        check(!CrinosFaceVisuals.hidden(visual("base:UnderwearExtra1")),"no legs: tights stay");
         CrinosFaceVisuals.leave(prevScope);
-        // 0.4.71: legwear locations (hidden with the legs on; underwear and tops are not legwear)
-        for(String location:new String[]{"Base:Pants","Base:Pants_Skinny","Base:PantsExtra","Base:ShortPants","Base:Skirt","Base:LongSkirt","Base:Legs1","Base:Legs5"})
+        // 0.4.71 + 0.5.7: legwear locations (hidden with the legs on; underwear and tops are not legwear)
+        for(String location:new String[]{"Base:Pants","Base:Pants_Skinny","Base:PantsExtra","Base:ShortPants","Base:ShortsShort",
+                "Base:Skirt","Base:LongSkirt","Base:Legs1","Base:Legs5","Base:UnderwearExtra1","Base:UnderwearExtra2",
+                "base:underwearextra1","Base:Calf_Left","Base:Calf_Left_Texture","Base:Calf_Right","Base:Calf_Right_Texture",
+                "Base:Gaiter_Left","Base:Gaiter_Right","Base:Knee_Left","Base:Knee_Right","Base:Thigh_Left","Base:Thigh_Right"})
             check(CrinosCosmetics.isLegwearLocation(location),"legwear location "+location);
-        for(String location:new String[]{"Base:UnderwearBottom","Base:Underwear","Base:Torso1Legs1","Base:Jacket","Base:Shoes","Base:Socks",null})
+        for(String location:new String[]{"Base:UnderwearBottom","Base:Underwear","Base:UnderwearTop","Base:Torso1Legs1","Base:AnkleHolster","Base:Jacket","Base:Shoes","Base:Socks",null})
             check(!CrinosCosmetics.isLegwearLocation(location),"not legwear: "+location);
         check(!CrinosFaceVisuals.hidden(visual("base:Pants")),"outside any legs scope pants are untouched");
         check(!CrinosFaceVisuals.hidden(null) && !CrinosFaceVisuals.hidden(new Object()),"unknown visual fails open");
@@ -176,6 +180,34 @@ public class CrinosFaceVisualsTest {
             check(creator.seenBody==a.human.saved && creator.seenBody.get(0)==makeup,
                     "cycle restores exact saved identity without native reset");
         }
+        // 0.5.7: Tights (base:underwearextra1), pants and shoes hide with digitigrade legs on,
+        // and reappear immediately when Berzerker Human legs or Glabro Wolf head (legs=="") is selected.
+        zombie.core.skinnedmodel.ModelManager.instance.skinnedReady=true;
+        Player tightsPlayer=player(false);
+        tightsPlayer.worn.add(visual("base:underwearextra1"));
+        tightsPlayer.worn.add(visual("base:Pants"));
+        tightsPlayer.worn.add(visual("base:Shoes"));
+        check(WTAGarouJava.setCrinosCosmeticsParts(tightsPlayer,true,"WTAGarou_CrinosBody_Brown","WTAGarou_Wolf_Brown","WTAGarou_CrinosBody_Brown","WTAGarou_Wolf_Brown")
+                .equals("crinos"),"digitigrade + tail profile ready");
+        var digitSlot=new CrinosCosmeticsTest.Slot();
+        pop.populateCharacterModelSlot(tightsPlayer,digitSlot);
+        creator.init(tightsPlayer);
+        check(pop.seenWorn.size()==1 && creator.seenWorn.size()==1,
+                "digitigrade legs hide tights (underwearextra1), pants, shoes and glasses while keeping jacket");
+        check(WTAGarouJava.setCrinosCosmeticsParts(tightsPlayer,true,"WTAGarou_CrinosBody_Brown","WTAGarou_Wolf_Brown","","WTAGarou_Wolf_Brown")
+                .equals("crinos"),"switch live to human legs + tail");
+        var humanLegsSlot=new CrinosCosmeticsTest.Slot();
+        pop.populateCharacterModelSlot(tightsPlayer,humanLegsSlot);
+        creator.init(tightsPlayer);
+        check(pop.seenWorn.size()==4 && creator.seenWorn.size()==4 && creator.seenBody.size()==1,
+                "human legs unhide tights, pants and shoes while wolf head still hides glasses and makeup");
+        check(WTAGarouJava.setCrinosCosmeticsScaled(tightsPlayer,true,"WTAGarou_CrinosBody_Brown","","","",.62)
+                .equals("crinos"),"switch live to Human-head Glabro fur overlay");
+        var glabroHumanSlot=new CrinosCosmeticsTest.Slot();
+        pop.populateCharacterModelSlot(tightsPlayer,glabroHumanSlot);
+        creator.init(tightsPlayer);
+        check(pop.seenWorn.size()==5 && creator.seenWorn.size()==5 && creator.seenBody.size()==2,
+                "Human-head Glabro keeps glasses, makeup, tights, pants and shoes untouched");
         CrinosCosmetics.clearAll();
         System.out.println("PASS: "+checks+" Crinos-only face-visual snapshot/restoration/exception assertions.");
     }

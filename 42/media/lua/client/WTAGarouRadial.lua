@@ -5,6 +5,12 @@ require "ISUI/ISDPadWheels"
 require "WTAGarouLocalPlayers"
 
 WTAGarou = WTAGarou or {}
+
+-- 0.5.4: werewolf UI only for a known werewolf (a hidden cursed bite shows nothing).
+local function showWerewolfUI(player)
+    if WTAGarou.ShowWerewolfUI then return WTAGarou.ShowWerewolfUI(player) end
+    return not WTAGarou.HasGarouTrait or WTAGarou.HasGarouTrait(player)
+end
 WTAGarou.Radial = WTAGarou.Radial or {}
 
 local function iconFor(name)
@@ -13,11 +19,18 @@ end
 
 function WTAGarou.Radial.addMapSlices(menu, player)
     local d = WTAGarou.GetData(player)
+    -- 0.5.4: a cursed werewolf picks the forced form (no Human or
+    -- Near-Human slice); Resist stays.
+    local cursed = WTAGarou.IsCursed and WTAGarou.IsCursed(player) or false
     for _, formName in ipairs(WTAGarou.FormOrder) do
         local form = WTAGarou.GetForm(formName)
         local shown = WTAGarou.DisplayName(formName)
         local label
-        if formName == d.form then
+        if cursed then
+            if WTAGarou.Cursed.FORMS[formName] then
+                label = shown .. (WTAGarou.CursedForm(d) == formName and "\n(selected)" or "\nselect")
+            end
+        elseif formName == d.form then
             label = shown .. "\n(current)"
         elseif (form.rageCost or 0) <= 0 then
             label = shown .. "\nfree"
@@ -27,7 +40,7 @@ function WTAGarou.Radial.addMapSlices(menu, player)
         else
             label = string.format("%s\nRage %d", shown, form.rageCost)
         end
-        menu:addSlice(label, iconFor(formName), WTAGarou.RequestTransform, formName, player)
+        if label then menu:addSlice(label, iconFor(formName), WTAGarou.RequestTransform, formName, player) end
     end
     local hud = WTAGarou.HUDFor(player)
     local remaining = hud and hud.crinosCountdownEnd
@@ -47,7 +60,7 @@ function ISDPadWheels.onDisplayRight(joypadData)
     end
     originalDisplayRight(joypadData)
     local player = getSpecificPlayer(joypadData.player)
-    if not player or not WTAGarou.HasGarouTrait(player) then return end
+    if not player or not showWerewolfUI(player) then return end
     local menu = getPlayerRadialMenu(joypadData.player)
     if not menu or not menu:isVisible() then return end
     WTAGarou.Radial.addMapSlices(menu, player)

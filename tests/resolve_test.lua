@@ -41,7 +41,7 @@ dofile(root .. "/42/media/lua/shared/WTAGarouResolve.lua")
 
 -- ---------------------------------------------------- tuning contract ----
 local S, R, T, M = WTAGarou.ShiftBuffer, WTAGarou.Resolve, WTAGarou.TransformTime, WTAGarou.MoonLight
-check(WTAGarou.VERSION == "0.5.3", "version 0.5.3")
+check(WTAGarou.VERSION == "0.5.9", "version 0.5.9")
 check(S.WIDTH == 6 and S.MAX_SECONDS == 6 and S.PER_RESOLVE_LEVEL == 1, "buffer: six wide, six seconds, +1 per Resolve")
 check(T.BASE == 6.0 and T.FAST == 1.0 and T.PLATEAU == 5 and T.FULL_AT == 20 and T.CRINOS == 1.0 and T.COOLDOWN == 3.0,
     "0.4.61 channel curve and the Crinos snap are untouched")
@@ -393,8 +393,14 @@ for lvl = 1, 10 do
     check(not RT.level(lvl):find("_", 1, true), "level " .. lvl .. " text has no raw key")
 end
 check(RT.level(0) == nil and RT.level(11) == nil, "no text outside 1..10")
+-- 0.5.5: the Translator runs String.format over IGUI/Sandbox text; a bare
+-- percent sign ("1% faster") logged a warning on every Resolve hover.
+for _, f in ipairs({"IG_UI.json", "Sandbox.json"}) do
+    local text = assert(io.open(root .. "/42/media/lua/shared/Translate/EN/" .. f)):read("*a")
+    check(not text:find("%", 1, true), f .. " has no percent sign")
+end
 check(RT.level(1):find("start Crinos from 48 Rage", 1, true) and RT.level(1):find("1.9 s", 1, true)
-    and RT.level(1):find("1% faster", 1, true) and RT.level(1):find("New: roar stagger", 1, true), "0.5.2 level 1 text: roar stagger")
+    and RT.level(1):find("1 percent faster", 1, true) and RT.level(1):find("New: roar stagger", 1, true), "0.5.2 level 1 text: roar stagger")
 check(RT.main():find("zombie charge", 1, true) and RT.main():find("first 3 zombies", 1, true), "0.5.2: the main text says the zombie charge comes from the start")
 check(not RT.level(3):find("New:", 1, true), "0.5.2: level 3 gives only passives")
 check(RT.level(2):find("New: door charge", 1, true) and RT.level(2):find("12 Rage, 18 if locked", 1, true), "0.5.2 level 2 door text uses DoorCharge costs")
@@ -415,6 +421,23 @@ local byNameLvl = FT("x IGUI_perks_Resolve_Description <LINE><LINE> IGUI_perks_R
 check(not byNameLvl:find("IGUI_", 1, true) and select(2, byNameLvl:gsub("Crinos window", "")) == 1, "name-based level key replaced once")
 local good = "Resolve Level 2 <LINE><LINE> " .. RT.main() .. " <LINE><LINE> " .. RT.level(2)
 check(FT(good, 2) == good, "a correctly translated tooltip is left alone")
+-- 0.5.7: cursed werewolf Resolve tooltips adapt both translated Garou text and raw keys, without bare %.
+for lvl = 1, 10 do
+    local cl = RT.level(lvl, true)
+    check(cl and not cl:find("%", 1, true) and not cl:find("Crinos window", 1, true)
+        and not cl:find("baseline", 1, true) and cl:find("Beast forms drain Rage", 1, true),
+        "cursed Resolve level " .. lvl .. " omits Crinos window/baseline and shows beast-form drain bonus without %")
+end
+check(not RT.main(true):find("by shifting or", 1, true) and RT.main(true):find("by resisting the forced change", 1, true),
+    "cursed Resolve main text names resist-only training")
+local cursedSwapped = FT(good, 2, true)
+check(cursedSwapped:find(RT.main(true), 1, true) and cursedSwapped:find(RT.level(2, true), 1, true)
+    and not cursedSwapped:find("Crinos window", 1, true) and cursedSwapped:find("New: door charge", 1, true),
+    "cursed FixResolveTooltip swaps already-translated Garou text to cursed text")
+local cursedRaw = FT(raw, 5, true)
+check(cursedRaw:find(RT.main(true), 1, true) and cursedRaw:find("Beast forms drain Rage 5 percent faster", 1, true)
+    and cursedRaw:find("knocks down 4 zombies", 1, true) and not cursedRaw:find("IGUI_", 1, true),
+    "cursed FixResolveTooltip also handles raw keys")
 ISSkillProgressBar = { updateTooltip = function(self) self.message = "x IGUI_perks_WTAGarou_Resolve_Description" end }
 WTAGarou.__resolveTooltipWrapped = nil
 dofile(root .. "/42/media/lua/client/WTAGarouSkillTooltip.lua")

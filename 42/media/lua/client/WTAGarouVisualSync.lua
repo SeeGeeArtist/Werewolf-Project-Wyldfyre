@@ -2,6 +2,7 @@
 require "WTAGarouWolfCoats"
 require "WTAGarouWolfGear"
 require "WTAGarouShiftScale"
+require "WTAGarouShiftGore"
 -- gameplay data, inventory, Rage, traits, or action queue.
 WTAGarou = WTAGarou or {}
 WTAGarou.VisualSync = WTAGarou.VisualSync or {}
@@ -30,11 +31,15 @@ function Sync.receive(module, command, args)
                 or (row.wolfCoat ~= nil and not WTAGarou.ValidWolfCoat(row.wolfCoat))
                 or (row.wolfGearVariant ~= nil and not WTAGarou.ValidWolfGear(row.wolfGearVariant))
                 or (row.crinosTail ~= nil and type(row.crinosTail) ~= "boolean")
+                or (row.crinosLegs ~= nil and type(row.crinosLegs) ~= "boolean")
+                or (row.glabroHead ~= nil and type(row.glabroHead) ~= "boolean")
                 or not WTAGarou.ShiftScale.validRemote(row.shift) then return end
         nextState[row.id] = {username=row.username, form=row.form,
             garou=row.garou, alive=row.alive, wolfCoat=row.wolfCoat or "default",
             wolfGearVariant=WTAGarou.WolfGearKey(row.wolfGearVariant),
             crinosTail=WTAGarou.CrinosTailOn(row.crinosTail),
+            crinosLegs=WTAGarou.CrinosLegsOn(row.crinosLegs),
+            glabroHead=WTAGarou.GlabroHeadOn(row.glabroHead),
             shift=row.shift, shiftReceivedAt=nowSeconds()}
     end
     snapshots, lastSequence = nextState, args.sequence
@@ -63,6 +68,13 @@ function Sync.tick()
                     or old.alive ~= state.alive or old.username ~= state.username or old.wolfCoat ~= state.wolfCoat
                     or old.wolfGearVariant ~= state.wolfGearVariant
                     or old.crinosTail ~= state.crinosTail
+                    or old.crinosLegs ~= state.crinosLegs
+                    or old.glabroHead ~= state.glabroHead
+                if old and old.garou and state.garou and old.alive and state.alive
+                        and old.username == state.username and old.form ~= state.form
+                        and WTAGarou.ShiftGore then
+                    WTAGarou.ShiftGore.complete(player, old.form, state.form)
+                end
                 WTAGarou.Visual.setRemoteState(player, state, changed)
                 tracked[player] = state
             end

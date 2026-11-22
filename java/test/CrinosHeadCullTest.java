@@ -162,6 +162,15 @@ public class CrinosHeadCullTest {
         float[] before=values(malformed);
         check(!CrinosHeadCull.contract(malformed,2,1,2,3),"unknown matrix convention fails closed");
         check(Arrays.equals(before,values(malformed)),"invalid matrix not partly modified");
+        var glabroHuman=new CrinosCosmeticsTest.Character();
+        var glabroSlot=slot();
+        check(WTAGarouJava.setCrinosCosmeticsScaled(glabroHuman,true,"WTAGarou_CrinosBody_Brown","","","",.62)
+                .equals("crinos"),"Human-head Glabro profile active");
+        CrinosCosmetics.addHead(glabroHuman,glabroSlot);
+        Data glabroData=data(glabroSlot.model); glabroData.initMatrixPalette();
+        check(CrinosCosmetics.ownsBody(glabroSlot.model) && !CrinosCosmetics.headOnBody(glabroSlot.model)
+                && Arrays.equals(saved,values(glabroData.matrixPalette)),
+                "Human-head Glabro leaves Bip01_Head render palette un-contracted");
         CrinosCosmetics.clearAll();
         System.out.println("PASS: "+checks+" Crinos hidden-head palette/advice/isolation/restoration checks; no GPU render.");
     }

@@ -14,6 +14,8 @@ require "WTAGarouGrant"
 require "WTAGarouAudio"
 require "WTAGarouLocalPlayers"
 require "WTAGarouEnrollment"
+require "WTAGarouPact"
+require "WTAGarouShiftGore"
 
 -- 0.4.22: silver contact also flashes over the head (vanilla halo text, the
 -- same channel as "Bandaged" / "Full"), light blue-grey like the health line.
@@ -51,6 +53,18 @@ function WTAGarou.SilverBurnHalo(player, part)
     if not player then return false end
     local c = silverColor()
     return WTAGarou.Halo(player, "Silver Burn: " .. tostring(part), c.r, c.g, c.b)
+end
+
+-- 0.5.6: private shift-completion whoosh played when an immature lycanthropy
+-- curse takes hold (Selene's pact or moonlit tainted natural water).
+function WTAGarou.PlayCurseWhoosh(player)
+    if not player or not (WTAGarou.Audio and WTAGarou.Audio.play) then return nil end
+    local names = WTAGarou.ShiftSounds or {}
+    local sound = names.CHANNEL_END or "WTAGarou_FormShiftEnd"
+    local gain = tonumber(names.CHANNEL_END_GAIN) or 1.0
+    local emitter = nil
+    pcall(function() emitter = player.getEmitter and player:getEmitter() or nil end)
+    return WTAGarou.Audio.play(player, sound, emitter, gain, true)
 end
 
 -- 0.4.41: everything a silver burn application does on the owner's client:
@@ -200,6 +214,7 @@ local function handleServerCommand(module, command, args, directPlayer)
         -- Zero explicitly clears the previous outdoor value. Old servers
         -- without the field also clear it rather than reuse saved exposure.
         d.moonExposure = tonumber(args.moonExposure) or 0
+        d.nightMoonExposure = tonumber(args.nightMoonExposure) or d.moonExposure
         if WTAGarou.ValidTrueForm(args.trueForm) then d.trueForm=args.trueForm end
         if args.identityLocked ~= nil then d.identityLocked = args.identityLocked == true or nil end
         -- 0.4.45 auspice / baseline Rage (nil = not chosen yet).
@@ -208,10 +223,139 @@ local function handleServerCommand(module, command, args, directPlayer)
             d.auspice = WTAGarou.ValidAuspice(args.auspice) and args.auspice or nil
         end
 
+        -- 0.5.4 cursed werewolf / lycanthropy mirror.
+        if args.cursedForm ~= nil then d.cursedForm = args.cursedForm end
+        -- 0.5.5: the server's live descent mode (tooltips and the guide).
+        if (args.cursedDescentMode == "threshold" or args.cursedDescentMode == "constant")
+            and WTAGarou.Cursed.DESCENT_MODE ~= args.cursedDescentMode then
+            WTAGarou.Cursed.DESCENT_MODE = args.cursedDescentMode
+            if WTAGarou.Tutorial then WTAGarou.Tutorial.CURSED_PAGES = nil end
+        end
+        if args.cursedDescending ~= nil then d.cursedDescending = args.cursedDescending == true end
+        if args.lycanActive ~= nil then d.lycanActive = args.lycanActive == true or nil end
+        if args.lycanRevealed ~= nil then d.lycanRevealed = args.lycanRevealed == true or nil end
+        if args.lycanAt ~= nil then d.lycanAt = tonumber(args.lycanAt) end
+        if args.lycanHours ~= nil then d.lycanHours = tonumber(args.lycanHours) end
+        if args.lycanProgress ~= nil then d.lycanProgress = tonumber(args.lycanProgress) end
+        if args.lycanSource ~= nil or not d.lycanActive then d.lycanSource = args.lycanSource end
+        if args.knoxPactDecision ~= nil then d.knoxPactDecision = args.knoxPactDecision end
+
         if WTAGarou.Visual then WTAGarou.Visual.refresh(player, false) end
         if hud then
             hud:refresh()
         end
+        return
+    end
+
+    -- 0.5.4: the curse's forced form was picked (Rage panel / radial).
+    if command == "CursedFormSelected" then
+        local d = WTAGarou.GetData(player)
+        if WTAGarou.Cursed and WTAGarou.Cursed.FORMS[args.form] then d.cursedForm = args.form end
+        local name = WTAGarou.GetForm(d.cursedForm).displayName or tostring(d.cursedForm)
+        if hud then
+            hud:refresh()
+            if hud.pushNotice then hud:pushNotice("At full Rage the curse takes you into " .. name .. ".") end
+        end
+        return
+    end
+    -- 0.5.5: /garou cursedrage reply.
+    if command == "DebugCursedRage" then
+        WTAGarou.Cursed.DESCENT_MODE = args.mode
+        local text = args.mode == "constant"
+            and "Cursed Rage descent: constant (always -" .. tostring(WTAGarou.Cursed.DESCENT.CONSTANT_PER_SECOND) .. "/s in human form)."
+            or "Cursed Rage descent: threshold (falls after " .. tostring(WTAGarou.Cursed.DESCENT.DELAY_SECONDS)
+                .. " s out of the moon; " .. tostring(WTAGarou.Cursed.DESCENT.HALT_SECONDS) .. " s back in it halts it)."
+        print("[WTAGarou][Debug] " .. text)
+        if WTAGarou.TestPanel and WTAGarou.TestPanel.notify then pcall(WTAGarou.TestPanel.notify, text) end
+        if WTAGarou.Halo then pcall(WTAGarou.Halo, player, text, 0.9, 0.6, 0.3) end
+        local hud = WTAGarou.HUDFor and WTAGarou.HUDFor(player)
+        if hud then hud.tooltipBreed = nil end
+        if WTAGarou.Tutorial then WTAGarou.Tutorial.CURSED_PAGES = nil end   -- the moon page names the mode
+        return
+    end
+    -- 0.5.4: /garou spoofbite progress (debug).
+    if command == "DebugSpoofBite" then
+        local text
+        local st = args.status
+        if st == "started" then text = "Spoofed werewolf attacks started (" .. tostring(args.chance) .. " percent bite chance). /garou spoofbite stop to end."
+        elseif st == "miss" then text = "Attack " .. tostring(args.tries) .. ": scratched " .. tostring(args.part) .. ", no bite."
+        elseif st == "bitten" then
+            local d = WTAGarou.GetData(player)
+            d.lycanActive = true
+            text = "Attack " .. tostring(args.tries) .. ": BITTEN on " .. tostring(args.part)
+                .. ". Curse hidden; it ripens over " .. string.format("%.1f", tonumber(args.hours) or 0) .. " game hours."
+        elseif st == "refused" then
+            -- 0.5.5: plain reasons. "already_cursed" also covers a hidden,
+            -- still-ripening bite; the wound itself heals like any other.
+            local why = {
+                already_cursed = "you already carry the curse (a hidden bite counts). Use /garou cure first.",
+                garou = "a Garou never catches the curse.",
+                disabled = "lycanthropy transmission is off in the sandbox settings.",
+                bite_chance_zero = "the lycanthropy bite chance is 0 in the sandbox settings.",
+                dead = "you are dead.",
+            }
+            text = "Spoofed attacks refused: " .. (why[tostring(args.reason)] or tostring(args.reason))
+        elseif st == "cured" then
+            if WTAGarou.Pact and WTAGarou.Pact.reset then WTAGarou.Pact.reset(player) end
+            local d = WTAGarou.GetData(player)
+            d.lycanActive, d.lycanRevealed, d.lycanSource, d.knoxPactDecision = nil, nil, nil, nil
+            text = "Lycanthropy cleared."
+        else text = "Spoofed attacks stopped (" .. tostring(args.reason) .. ") after " .. tostring(args.tries) .. " attack(s)." end
+        print("[WTAGarou][Debug] " .. text)
+        if WTAGarou.TestPanel and WTAGarou.TestPanel.notify then pcall(WTAGarou.TestPanel.notify, text) end
+        if WTAGarou.Halo then pcall(WTAGarou.Halo, player, text, 0.9, 0.6, 0.3) end
+        return
+    end
+    if command == "DebugKnox" then
+        local text = args.infected and "Knox virus applied (debug)." or "Knox virus cleared (debug)."
+        print("[WTAGarou][Debug] " .. text)
+        if WTAGarou.TestPanel and WTAGarou.TestPanel.notify then pcall(WTAGarou.TestPanel.notify, text) end
+        if WTAGarou.Halo then pcall(WTAGarou.Halo, player, text, 0.9, 0.6, 0.3) end
+        return
+    end
+    -- 0.5.6: Selene's pact and moonlit tainted water curse.
+    if command == "KnoxPactOffer" then
+        if WTAGarou.Pact and WTAGarou.Pact.onOffer then WTAGarou.Pact.onOffer(player) end
+        return
+    end
+    if command == "KnoxPactResult" then
+        if WTAGarou.Pact and WTAGarou.Pact.onResult then WTAGarou.Pact.onResult(player, args) end
+        return
+    end
+    if command == "WaterCurseTriggered" then
+        local d = WTAGarou.GetData(player)
+        d.lycanActive = true
+        d.lycanSource = "water"
+        WTAGarou.PlayCurseWhoosh(player)
+        local line = (WTAGarou.WaterCurse and WTAGarou.WaterCurse.HALO_TEXT) or "The moon seems brighter now"
+        if WTAGarou.Halo then WTAGarou.Halo(player, line, 0.85, 0.90, 1.0) end
+        return
+    end
+    -- 0.5.4: a lycanthropy infection has surfaced. Mirror the server's trait
+    -- change (MP traits are not pushed to the owner), then show the UI.
+    if command == "LycanthropyRevealed" then
+        local d = WTAGarou.GetData(player)
+        d.lycanActive, d.lycanRevealed = true, true
+        if args.source then d.lycanSource = args.source end
+        if WTAGarou.TraitBundle and WTAGarou.TraitBundle.apply then
+            WTAGarou.TraitBundle.apply(player, false, "cursed")
+        end
+        if getPlayerInfoPanel and player.getPlayerNum then
+            local panel = getPlayerInfoPanel(player:getPlayerNum())
+            if panel and panel.charScreen then panel.charScreen.refreshNeeded = true end
+        end
+        if WTAGarou.Halo then WTAGarou.Halo(player, "You are cursed.", 0.9, 0.3, 0.3) end
+        if WTAGarou.HUD and WTAGarou.HUD.open then
+            local ui = WTAGarou.HUD.open(player)
+            local src = args.source or d.lycanSource or "bite"
+            local lead = "The bite carried the curse."
+            if src == "pact" then lead = "Selene's pact has claimed its due."
+            elseif src == "water" then lead = "The moonlit water carried the curse." end
+            if ui and ui.pushNotice then
+                ui:pushNotice(lead .. " You are a werewolf now. Cat's Eyes, Fast Healer and Hearty Appetite came with it.")
+            end
+        end
+        if WTAGarou.Tutorial and WTAGarou.Tutorial.maybeShow then WTAGarou.Tutorial.maybeShow(player) end
         return
     end
 
@@ -245,7 +389,12 @@ local function handleServerCommand(module, command, args, directPlayer)
         end
         if args.forced and hud then
             hud:clearCrinosCountdown()
-            hud:flashDenial("frenzy_forced")
+            -- 0.5.5 / 0.5.8: a 0-Rage return is forced too, but no frenzy.
+            local cursed = WTAGarou.IsCursed and WTAGarou.IsCursed(player) or false
+            local key = (args.reason == "rage_depleted")
+                and (cursed and "cursed_rage_depleted" or "rage_depleted")
+                or "frenzy_forced"
+            hud:flashDenial(key)
         end
         -- 0.5.0: the Rage buffer bought this shift at a price in seconds.
         if not args.forced and hud and hud.pushNotice and (tonumber(args.buffer) or 0) > 0 then
@@ -291,8 +440,12 @@ local function handleServerCommand(module, command, args, directPlayer)
             WTAGarou.TestPanel.notify("Form confirmed: " .. tostring(args.form))
         end
         local d = WTAGarou.GetData(player)
+        local previousForm = args.previousForm or d.form or "Homid"
         d.form = args.form or d.form
         if WTAGarou.ShiftScale then WTAGarou.ShiftScale.clear(player) end
+        if WTAGarou.ShiftGore then
+            WTAGarou.ShiftGore.complete(player, previousForm, d.form)
+        end
         if hud then
             hud:clearCrinosCountdown()
             hud:clearChannelling()
@@ -333,6 +486,8 @@ local function handleServerCommand(module, command, args, directPlayer)
         if hud then
             hud:startCrinosCountdown(args.seconds or 15)
         end
+        -- 0.5.5: the server re-sends the time left after a pause; no new cue.
+        if args.resumed then return end
         -- One timer cue when the countdown starts, never looped (0.4.18:
         -- WTAGarou_CrinosShiftTimer via the shift-sound runtime).
         if WTAGarou.ShiftSoundsRuntime then
@@ -343,7 +498,12 @@ local function handleServerCommand(module, command, args, directPlayer)
             end)
         end
         if hud and hud.pushNotice then
-            hud:pushNotice(string.format("The Beast rises: Berzerker in %.0f s. Resist to hold it.", tonumber(args.seconds) or 0))
+            -- 0.5.5: a cursed countdown ends in the selected form.
+            local target = "Berzerker"
+            if WTAGarou.IsCursed and WTAGarou.IsCursed(player) and WTAGarou.CursedForm and WTAGarou.DisplayName then
+                target = WTAGarou.DisplayName(WTAGarou.CursedForm(WTAGarou.GetData(player)))
+            end
+            hud:pushNotice(string.format("The Beast rises: %s in %.0f s. Resist to hold it.", target, tonumber(args.seconds) or 0))
         end
         print("[WTAGarou][Rage] Crinos countdown started: " .. tostring(args.seconds) .. "s")
         return
@@ -458,6 +618,7 @@ local function handleServerCommand(module, command, args, directPlayer)
 
     if command == "TransformDenied" then
         if WTAGarou.ShiftScale then WTAGarou.ShiftScale.denied(player) end
+        if WTAGarou.ShiftGore then WTAGarou.ShiftGore.denied(player) end
         if WTAGarou.TestPanel then
             WTAGarou.TestPanel.notify("Shift denied: " .. tostring(args.reason))
         end

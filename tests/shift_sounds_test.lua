@@ -224,7 +224,7 @@ local function maxRange(cue)
     return body and tonumber(body:match("distanceMax = (%d+)"))
 end
 check(maxRange("WTAGarou_FormShift") == 12 and maxRange("WTAGarou_FormShiftEnd") == 12, "non-Crinos shift cues are short range")
-check(maxRange("WTAGarou_CrinosShift") == 35, "Crinos completion roar keeps its range")
+check(maxRange("WTAGarou_CrinosShift") == 20, "0.5.4: Crinos completion sound reaches 20 tiles (was 35)")
 -- WTAGarouTransformAction wires the tick/end hooks
 local channel = io.open(root .. "/42/media/lua/client/WTAGarouChannel.lua"):read("*a")
 check(channel:find("onChannelStart, self.character, tostring(self.targetForm)", 1, true), "TransformAction passes the target form to the start cue")

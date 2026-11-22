@@ -182,30 +182,49 @@ check(observedGear.key=="Camo","malformed gear rejected without replacing valid 
 local oldPeer=packet(packets[#packets].sequence+1,"Hispo",true,true)
 sync.receive("WTAGarou","VisualSnapshot",oldPeer); sync.tick()
 check(observedGear.key=="Black","absent gear field defaults Black for old snapshots")
--- 0.4.67: Crinos tail flag rides the same rows (server-owned, strict boolean, default off).
+-- 0.4.67 / 0.5.7: Crinos tail (default ON), Crinos legs (default ON) and Glabro
+-- wolf head (default OFF) ride the same rows as strict booleans.
 server,client=true,false
 local beforeTail=#packets
-replacement.data.WTAGarou.crinosTail=true
+replacement.data.WTAGarou.crinosTail=false
+replacement.data.WTAGarou.crinosLegs=false
+replacement.data.WTAGarou.glabroHead=true
 now=now+1; publish()
 -- (the fabricated oldPeer packet above consumed this sequence number on the
 -- client; a heartbeat republish carries the next one)
 now=now+11; publish()
-check(#packets==beforeTail+2 and packets[#packets].players[2].crinosTail==true
-    and packets[#packets].players[1].crinosTail==false,"tail-only server change published; others report false")
-local observedTail
+check(#packets==beforeTail+2
+    and packets[#packets].players[2].crinosTail==false
+    and packets[#packets].players[2].crinosLegs==false
+    and packets[#packets].players[2].glabroHead==true
+    and packets[#packets].players[1].crinosTail==true
+    and packets[#packets].players[1].crinosLegs==true
+    and packets[#packets].players[1].glabroHead==false,
+    "cosmetic-only server changes published; unset players report default booleans")
+local observedCosm
 WTAGarou.Visual.setRemoteState=function(p,state,changed)
-    if p==replacement and state then observedTail={on=state.crinosTail,changed=changed} end
+    if p==replacement and state then
+        observedCosm={tail=state.crinosTail,legs=state.crinosLegs,head=state.glabroHead,changed=changed}
+    end
     setRemote(p,state,changed)
 end
 server,client=false,true
 sync.receive("WTAGarou","VisualSnapshot",packets[#packets]); sync.tick()
-check(observedTail.on==true and observedTail.changed,"observer tail-only update forces visual refresh")
+check(observedCosm.tail==false and observedCosm.legs==false and observedCosm.head==true and observedCosm.changed,
+    "observer cosmetic-only update forces visual refresh")
 local badTail=packet(packets[#packets].sequence+1,"Hispo",true,true); badTail.players[1].crinosTail="yes"
 sync.receive("WTAGarou","VisualSnapshot",badTail); now=now+1; sync.tick()
-check(observedTail.on==true,"non-boolean tail rejected without replacing valid snapshot")
-local noTail=packet(packets[#packets].sequence+2,"Hispo",true,true)
-sync.receive("WTAGarou","VisualSnapshot",noTail); now=now+1; sync.tick()
-check(observedTail.on==false,"absent tail field defaults off for old snapshots")
+check(observedCosm.tail==false,"non-boolean tail rejected without replacing valid snapshot")
+local badLegs=packet(packets[#packets].sequence+1,"Hispo",true,true); badLegs.players[1].crinosLegs="no"
+sync.receive("WTAGarou","VisualSnapshot",badLegs); now=now+1; sync.tick()
+check(observedCosm.legs==false,"non-boolean legs rejected without replacing valid snapshot")
+local badHead=packet(packets[#packets].sequence+1,"Hispo",true,true); badHead.players[1].glabroHead="yes"
+sync.receive("WTAGarou","VisualSnapshot",badHead); now=now+1; sync.tick()
+check(observedCosm.head==true,"non-boolean glabroHead rejected without replacing valid snapshot")
+local noFields=packet(packets[#packets].sequence+2,"Hispo",true,true)
+sync.receive("WTAGarou","VisualSnapshot",noFields); now=now+1; sync.tick()
+check(observedCosm.tail==true and observedCosm.legs==true and observedCosm.head==false,
+    "absent cosmetic fields fall back to defaults (tail=true, legs=true, glabroHead=false)")
 server,client=true,false
 online={owner}; now=now+1; publish()
 check(#packets[#packets].players==1,"server removal appears in complete snapshot")
