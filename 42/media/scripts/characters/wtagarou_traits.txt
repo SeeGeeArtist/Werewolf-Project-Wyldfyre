@@ -63,6 +63,12 @@
     a closed room enough is for the playtest; it is the only night-vision
     lever the engine exposes without Java.
 
+    Next update: Keen Hearing (base:keenhearing, a 6 point vanilla trait) is
+    granted too. It is not charged, so the Cost stays 8. It is exclusive with
+    Deaf and Hard of Hearing, so those are replaced by the werewolf trait the
+    same way Slow Healer is (client/WTAGarouTraitSettings.lua and
+    shared/WTAGarouTraitBundle.lua).
+
     ---------------------------------------------------------------------------
     Hearty Appetite is a NEGATIVE vanilla trait (-4): the Garou gets hungry
     faster. Thematically right, mechanically a drawback, not a perk.
@@ -82,7 +88,7 @@ module Base
         Cost = 8,
         UIName = UI_trait_Garou,
         UIDescription = UI_trait_GarouDesc,
-        GrantedTraits = base:fasthealer;base:heartyappetite;base:nightvision,
+        GrantedTraits = base:fasthealer;base:heartyappetite;base:nightvision;base:keenhearing,
         XPBoosts = Fitness=2;Strength=2;Sneak=2;Nimble=2;Lightfoot=2;Sprinting=3;Tracking=3,
     }
 }

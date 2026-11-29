@@ -1,5 +1,18 @@
 # Shifting and HUD regression contract
 
+## Savage turning, attacks and beast-form voices (next update)
+
+Form groups used by the code: natural forms are Homid and Lupus; supernatural forms are Glabro, Crinos and Hispo; beast forms are Crinos, Hispo and Lupus; humanoid forms are Glabro and Homid; quadruped forms are Hispo and Lupus.
+
+- Beast-form players (a form with a voice profile: Lupus, Hispo, Crinos) get growls and barks in place of human pain, cough, sneeze, effort and death voices (Java `BeastVoicePatch`, `HurtVoicePatch`). Glabro and Homid have no voice profile and are untouched.
+- Beast voice loudness (`BeastVoiceRuntime.kind`): subtle names (breathing, Exercise, Sigh*, SneezeLight, MuffledCough, FreezeShiver, Smoke, LureTsk, ApplyBandage, ClimbWindow, JumpLow) play `WTAGarou_WolfSniff` for Lupus/Hispo; PainMoodle, CorpseLowEffort, CorpseDragging and unknown names play the form growl; PainFrom*, Death*, SneezeHeavy, LureCmon, JumpHigh bark (pain gate); Cough, Melee*, CorpseHighEffort growl. Crinos always growls. Each name is logged once as `[WTAGarou Java][BeastVoice]`. Checked by SavageVoiceTest.
+- Pain from the Lua pain bark and from the engine hurt voice share one 1.2 s gate (`claimPain`), so a hit makes one sound.
+- Savages (zombies marked by `B.setPace`) skip `setTurnAlertedValues` and `updateVocalProperties`, and use form sounds for bite and hurt. Ordinary zombies are untouched.
+- A savage within reach of a player with no strike for 3.5 s strikes directly, never at a player in a vehicle. The server still checks range, god mode and armour.
+- Locked: the Q shout, the Lua pain trigger rules (`PAIN_TYPES`, wound count), shift sounds, silver cues and everything about the player forms is unchanged.
+- Regression checklist: Q shout in each beast form; pain bark when hit in Lupus, Hispo and Crinos (one sound, no human voice); cough and sneeze in a beast form and in Glabro and Homid; a zombie moans normally; a savage never plays a zombie moan; Wolf and Near-Wolf turn without the slow pivot; a savage pack wounds a player within a few seconds.
+- Unverified in game: all of it. The Java jar must be signed again after the rebuild.
+
 ## ALICE webbing & non-magazine reload guard: 0.5.3
 
 - Observed in Build 42.22.2 (`console.txt` after `/garou firearmkit`): reloading a
@@ -231,11 +244,15 @@ Write-up: `docs/RESOLVE_0500.md` (the full channel formula lives there).
   the user's decision: waiting is the buffer). `WTAGarou.ShiftAdmission`
   is the one admission path; the server no longer calls `CrinosLocked` /
   `RageRequired` directly for a request.
-- Channel time (`WTAGarou.ShiftSeconds`): `max(0.25, (pair + curve|snap) *
-  (1 - 0.25 * exposure)) + buffer`. The 0.4.61 curve (6 s plateau 45..55,
-  1 s by 20/80) and the 1 s Crinos snap are untouched; `TransformTime.PAIR`
-  / `PAIR_BERZERKER` are additive per-pair seconds, empty by default;
-  `CENTER_ON_BASELINE` is false (plateau stays on 50). Moonlight exposure =
+- Channel time (`WTAGarou.ShiftSeconds`), changed after 0.5.9: `max(0.25,
+  (pair + base) * (1 - 0.25 * exposure)) + buffer`. `base` is
+  `WTAGarou.ShiftBaseSeconds(resolveLevel)`: 3 s at Resolve 0, 2 s at 6,
+  1.5 s at 10 (`Resolve.SHIFT_SECONDS`). The 0.4.61 Rage gradient and the 1 s
+  Crinos snap are off (`TransformTime.GRADIENT` / `CRINOS_SNAP` = false) and
+  can be switched back on. Forced changes (full-Rage Crinos, cursed change,
+  0-Rage return) take `WTAGarou.ForcedShiftSeconds(level)`, the same base,
+  with no buffer and no moon. `TransformTime.PAIR` / `PAIR_BERZERKER` are
+  additive per-pair seconds, empty by default. Moonlight exposure =
   access x moon (getMoonFloat / 0.7) x sky x (1 - cloud) x (1 - fog), sky =
   DAY_SHARE (0.25 since 0.5.1; was 0.5) + 0.75 x night strength, so the moon pulls by day too; a
   missing climate API reads 0. Everything is snapshotted at TransformRequest.
@@ -2269,3 +2286,316 @@ death hand-off, the jaw item, the saddlebag, the `nil, nil` shift
 arguments and the 0.4.23 hide-without-rule behaviour are untouched.
 Unverified in game: all of it. See [0.4.24 fixes](PLAYTEST_FIXES_0424.md)
 and [wolf animation list](WOLF_ANIMATION_LIST.md).
+
+## Savage wolf root kept (Nov 26, after the pack test)
+
+Target: savage Hispo and Lupus rolled 90 degrees about their length axis and clipped the floor on zombie nodes that defer on `Bip01` (turn-alerted, stagger-back, bump).
+Change: `WolfPlayerClips.adapt/derive` gained `keepWolfRoot`; `WolfRuntime.beginTrack` sets it only for marked savages on a `Bip01` deferred node (not lying, sitting or corpse clips).
+Untouched: every player wolf clip, chair and corpse guards, death handoff, gait derive, Translation_Data clips, ordinary zombies.
+Regression checks: player Hispo/Lupus gait, turn, chair sit, corpse pickup and put-down look as before; a savage hit by a weapon or car staggers without rolling; a savage turning toward the player does not roll; the console prints `savage root kept` for the clip names involved.
+Not verified in game.
+
+## Savage contact sound, scratch restart, savage damage log (0.5.9 follow-up)
+
+- A savage swing that lands (or hits a god-mode player) broadcasts `S.VOICE[variant].contact` as a `Bark` command: Crinos `ZombieScratch`, Hispo and Lupus `ZombieBite`. Server: `WTAGarouSavageServer.lua`, command `Hit`. The `Hit` args now carry `z`. Checked in savage_test.
+- Player unarmed Crinos scratch (`WTAGarouCrinosAttack.lua`, `onHitZombie`): if the same sound is still playing on the player's emitter it is stopped, then the new hit plays it. Which condition skipped a hit is logged for the first 8 skips, and the first 12 plays log whether the last one was still playing. Hit conditions are unchanged. Checked in crinos_attack_test.
+- Savage damage log: `[WTAGarou][Savage] <variant> <id> took X from <weapon> (...); health A of B`, one line per hit, at most 80 per savage (`Brain.logDamage`, `Brain.healthGuard`). Log only; no health or damage value changed.
+- Garou combat trace (log only, `WTAGarou.CombatLog` in `WTAGarouServer.lua`): `[WTAGarou][Combat] <server|client|solo> ...`. One line per Garou melee hit on a zombie (name, form, weapon, shove, bonus, zombie health before and after, hit count on that zombie), one line from `OnWeaponHitCharacter` (engine damage, and whether it is a shove the engine ignores), a check about 400 ms later (`stayed down`, `dead` or `HEALTH CAME BACK`), and a line when a hit zombie dies. First 120 lines per session. No bonus, health or damage value changed. Checked in door_charge_test.
+
+## Co-op Crinos bonus, Crinos pain and attack sounds, log dust (0.5.9 follow-up, Nov 27)
+
+Target 1 (co-op hits that never kill): in the Nov 27 co-op log the server applied the +1.0 Crinos bonus, then the zombie's health came back to the client's value (`HEALTH CAME BACK`). The client lines read `bonus +0.00` because `WTAGarou_MeleeBonus` is only set on the server. B42 lets the client that owns the zombie overwrite its health.
+Change: `WTAGarouServer.lua`, `applyMeleeSurplus`. If the player's `WTAGarou_MeleeBonus` is 0 or nil, the bonus is read from `WTAGarou.FormData[form].meleeBonus`, so the owning client applies it too. Bonus values are unchanged (Glabro 0.5, Crinos 1.0, Hispo 0.75, Lupus 0.15).
+Effect to expect: Crinos hits now really do about 1 more health each in co-op, so savages die faster than in the last log.
+Untouched: every bonus value, savage health and damage options, unarmed damage, the combat log format.
+
+Target 2 (Crinos growl on every swing, growl on pain): `BeastVoiceRuntime.java`, `wtagarou_sounds.txt`, `WTAGarouDefinitions.lua` (`WolfSounds.BY_FORM.Crinos.pain`).
+- New sound group `WTAGarou_CrinosPain`: Shift, Roar_Bark, Roar_Bark_02 (random). Used for Crinos pain, hurt and wound voices.
+- New sound group `WTAGarou_CrinosAttack`: Growl and Shift (random). Used for Crinos melee attack voices.
+- Crinos attack voice is gated to once per 4 seconds (`CRINOS_ATTACK_GAP_NANOS`).
+- `WTAGarou_CrinosRoar` (the Q roar) is unchanged, so Roar_Bark_03 is still the manual roar. The silver burn cue is still the growl. Savage Crinos voices are unchanged.
+Regression checklist: Q roar still plays one of the three barks; Crinos swinging repeatedly does not growl every swing; Crinos taking a hit plays Shift, Bark or Bark_02 and never the long growl; Hispo, Lupus, Glabro voices sound as before.
+Checks: stealth_voice_test (Crinos hurt and wound), asset_contract_test (sound groups and clips), Java SavageVoiceTest (74 checks), door_charge_test (client bonus read from the form table when modData is nil).
+
+Target 3 (log dust): `WTAGarouSavageBrain.lua`, `healthGuard` calls `logDamage` only when the health lost is more than 0.004. This removes the 14-line burst of `took 0.00`. Log only.
+
+The Java jar changed. The build removed WTAGarouVisuals.jar.zbs. Sign again with `tools\sign_jar.bat` or `py tools/sign_jar_zbs.py sign` before testing.
+
+Savage clip log (Nov 27, log only): `WolfRuntime.beginTrack` prints `[WTAGarou Java][SavageClip] node <zombie node> -> <wolf clip>` once per pair for a marked savage (60 lines at most). No clip choice changed. Purpose: read the real knockdown and death node names before changing the sit mapping. The jar changed again, so sign again.
+
+## Next update: savage polish (Nov 27)
+
+Target: scattered silver on savages, wolf-shaped Wolf and Near-Wolf corpses, slower Wolf and Near-Wolf attack animations, co-op ground stow.
+Files: `WTAGarouSavage.lua`, `WTAGarouSavageBrain.lua`, `WTAGarouSavageServer.lua`, `WTAGarouSavageClient.lua`, `WTAGarouCorpseCarry.lua`, the three `WTASavageAttack*.xml` nodes, `TrueFormCorpse.java`, `SavageCorpses.java`, `WTAGarouJava.java`, `SavageStepPatch.java`, `StealthRuntime.java` (layer helper only).
+Untouched: player Garou attack speed, player and cursed Lupus and Hispo corpses (same path as before), Berserker attack speed and corpse, savage health, damage, silver melee rule, player scatter hazards, single-player corpse stow.
+Regression checklist: a player Crinos footstep layer sounds and sounds as loud as before; an ordinary zombie makes no Crinos step; a savage Berserker steps with the Crinos sound; a human zombie corpse still draws as a zombie; a player-born Lupus corpse still draws as the wolf; a Berserker corpse stays human; a savage Hispo swing is visibly slower than before and a player Hispo swing is unchanged; a downed savage still does not strike; a savage crossing no silver is unaffected; the right-click Stow corpse still works in single player.
+Needs in-game: wolf corpse look and size in co-op, limp, attack speed feel, Stow carried corpse in co-op. The Java file changed, so it must be signed again.
+
+### Next update: savage repath and outline diagnostic
+Target: a hunting savage that stops moving 15 seconds from a target it cannot reach gets unstuck (door, window, barricade, frame, or a sideways detour); Wolf attack 0.80 hit / 0.75 miss, Near-Wolf 0.75 / 0.70; log-only outline diagnostic.
+Files: `WTAGarouSavage.lua` (constants `STUCK_*`, `DETOUR_*`, attack values), `WTAGarouSavageBrain.lua` (`objectsAt`, `kindOf`, `obstacleAction`, `stuckFor`, `unstick`, one call in `hunt`), `OutlineDiag.java`, `OutlineDiagPatch.java`, one line at the start of `DrawCharPatch.enter`, `CrinosCosmetics.subPartCount`, `Main.PATCH_TARGETS`.
+Untouched: Berserker attack speed, savage health and damage, the attack states (a savage mid-attack, climbing, down or getting up is never treated as stuck), player Garou, any rendering (the diagnostic only logs), the red outline itself.
+Regression checklist: a savage walking normally never triggers the stuck logic; a savage standing still with no target does nothing; a savage that is attacking or climbing is left alone; an unlocked door gets opened, a locked one gets thumped; no savage ever teleports; the log has at most 6 `[OutlineDiag]` pass lines plus one hook line per session; player Garou models and shaders look the same with the diagnostic jar; the Wolf and Near-Wolf swing is slower than before and the Berserker is unchanged.
+Needs in-game: whether the engine door and window calls work for a savage (inferred from engine source, tested only against mocks), the real 15 second stall, and the outline log lines. Wolves that climb a window still show a frozen idle pose until climb clips exist.
+FloorAttackHighlightFix: its Lua only recolours the outline (head light red, body dark red, legs very dark red, miss black) and gives no mesh values. WTAGarou does not touch the outline colours. Whether its per-bone checks work on a scaled Crinos is not examined.
+
+### Next update: sound audit (log only)
+Target: a log that records every sound requested through the character sound emitter for a player or a savage, with the form, the state and action the character was in, whether the engine started the sound, and the Java and Lua callers. It changes no sound. Its purpose is to name which human or zombie sounds leak into the werewolf forms.
+Files: `SoundAudit.java`, `SoundAuditPatch.java`, `SoundAuditImplPatch.java`, `SoundAuditVocalsPatch.java`, `SoundAuditStepPatch.java` (all on `zombie.characters.CharacterSoundEmitter`, exit advice only), `Main.PATCH_TARGETS`, `WTAGarouJava.setAuditForm / soundAuditReport / soundAuditStatus`, one guarded call in `WTAGarouVisual.lua` `applyStealth`, one in `WTAGarouSavageBrain.lua` `B.markJava`, the `/garou audio` command in `WTAGarouDebug.lua`, and `tools/sound_audit_report.py`.
+Untouched: every sound definition and file, `BeastVoiceRuntime`, `StealthRuntime`, `SavageRuntime`, `WTAGarouAudio.lua`, `WTAGarouShiftSounds.lua`, the sound the engine plays (the advice only reads arguments and the return value, and any error in the logger is swallowed). Ordinary zombies are skipped and only counted.
+Regression checklist: all sounds play exactly as before with the new jar; the console shows one `[SoundAudit] NEW` line per distinct sound and at most 600; a counted `SUMMARY` block appears every 3 minutes only when something new happened; `/garou audio` prints the full table; with the Java mod missing, `/garou audio` only says so; no error appears in the log when a character has no form recorded.
+How to read it: `LEAK-VOICE` is a vanilla voice sound on a beast form or savage; `LEAK-ZOMBIE` is a zombie sound on one; `MOD-NOHANDLE` is a WTAGarou sound the engine did not start; `VANILLA` is any other non-mod sound in a beast form; `UNKNOWN-FORM` means the form was not reported yet; `MOD` is a WTAGarou sound that played; `HUMAN-BASELINE` is Homid or Glabro, shown for comparison. Run `python3 tools/sound_audit_report.py console.txt` for a grouped report.
+Needs in game: everything. The Lua call-stack capture and the patches on `CharacterSoundEmitter` are only tested against mocks. A sound played through a world or sound manager call, not the character emitter, is not seen at all, so a missing sound in the report does not prove it was never requested.
+
+### Next update: savage death look, entry seeking and savage steps
+Target: (1) a savage keeps its wolf or Crinos look while it falls and dies, instead of turning into a plain zombie when it dies; (2) a savage whose target is on the other side of a wall goes straight to the nearest window (or door) and breaks or climbs it, instead of waiting to be stuck; (3) a savage plays its own step sound, not the zombie shoe step; (4) the sound audit sees savage barks and growls, separates human voices in human forms, and no longer calls a bandage a voice.
+Files: `WTAGarouSavageServer.lua` (`D.onDead`: the `Gone` message now carries `died = true`), `WTAGarouSavageClient.lua` (`C.scan`, `C.keepDying`, `Gone` handler, wolf `setNoise` in `C.applyLook`, one audit call in `C.playAt`), `WTAGarouSavageBrain.lua` (`B.findObstacle`, `B.actOn`, `B.seekEntry`, called from `hunt` before `B.unstick`; `B.unstick` now uses the same two helpers), `WTAGarouSavage.lua` (`STUCK_SECONDS` 15 to 6, new `STUCK_WINDOW_BONUS`, `ENTRY_*` constants), `SavageCorpses.java` (duplicate entries for one death are dropped), `StealthRuntime.zombieStep` and `SavageStepPatch.java` (now skips the zombie's own step when a savage has a step sound), `SoundAudit.java`, `WTAGarouJava.auditWorldSound`, `tools/sound_audit_report.py`.
+Untouched: savage health, damage, speed and attack numbers; the repath breaker's rules (still tried after entry seeking); every sound file and definition; player form sounds; the Crinos savage corpse (still a human body); the server `CorpseLook` message (still sent, now a fallback for the local registration); ordinary zombies, whose steps, doors and windows are unchanged.
+Regression checklist: a normal zombie still makes its own footsteps; a savage with a target in the open walks straight at it as before (the entry search returns at once when both are on the same side of a wall); a savage that despawns (no death) still turns back at once; a savage that dies keeps its look until the body appears; two savages dying close together each get a corpse look; a savage with its target indoors attacks a window within a few seconds, a door only if no window is in range; an already open door or window is left to the normal path; set `ENTRY_RADIUS = 0` to turn entry seeking off.
+Needs in game: all of it, nothing here was run in the game. Open questions: whether the savage Lupus corpse looked like a Hispo because of the entry or the scale (the corpse lines in the log now say which entry each body matched); whether Lupus and Hispo steps are audible at the volume of the player form; whether the window thump sound is wanted louder or quieter.
+
+### Next update: savage hands, handles and windows
+Target: a Berserker (Crinos savage) tries a closed door or window before it bashes it, and a Berserker or Near-Wolf going through a window that is not yet smashed breaks the glass. Wolf and Near-Wolf have no hands: they bash a closed door or window and never open it.
+Files: `WTAGarouSavageBrain.lua` only (`B.obstacleAction` takes an optional third argument `hands`, `B.findObstacle`, `B.actOn`, and the two callers in `B.unstick` and `B.seekEntry`).
+Untouched: all Java, all sounds, entry seeking order (window before door), the stuck wait, savage health and damage, ordinary zombies.
+Regression checklist: `obstacleAction(o, kind)` with no third argument still returns `open` for an unlocked closed door; a Berserker opens an unlocked door and an unlocked window and climbs through; a locked or barricaded door or window is attacked by every variant; a Lupus climbing an open window leaves the glass alone; a smashed window is never smashed twice; a wolf at an unlocked door attacks it instead of opening it.
+Needs in game: all of it. `IsoWindow:ToggleWindow` and `IsoWindow:smashWindow()` come from the 41.78 Javadoc and were not checked against the 42 build; a failed call is swallowed and the savage falls back to the old stuck-breaker. Whether the smash and the open are seen by other co-op clients is not known.
+
+### Next update: silver on doors, bars, barricades and wood
+Target: a silver nitrate coat can be put on a door (stands in for the doorknob), on a barricade (planks, metal sheet or metal bars, which is what window bars are), and on wooden and bone melee weapons. A bare werewolf hand burns when it opens a coated door, opens a window with coated metal bars, or takes a coated barricade down. Planks and bars given back by a coated barricade keep their share of the remaining coat.
+Weapons, both kinds, use the craft recipe and nothing else, and the inventory menu already offers a craft recipe wherever its requirements are met. There is no separate inventory command and no weapon mode in the coat action any more.
+- Metal: `WTAGarou_CoatSilverNitrate`, untouched. 12 hits, 10 percent of max condition, `OnCoatWeapon`, `canCoatWeapon`.
+- Wood and bone: new `WTAGarou_CoatSilverNitrateWood` in `silver_recipes.txt`, same time, hand craft and 0.2 L pour. 8 hits, 15 percent of max condition (rounded, at least 1, never below condition 1). `OnTest` is `OnTestCoatWoodInput`, `OnCreate` is `OnCoatWoodWeapon`. The weapon slot is an explicit list of vanilla names (from the game's own Lua) with no overlap with the metal list; the test refuses metal, silvered and ranged items. Each coated item stores its own full coat (`WTAGarou_SilverCoatMax`) so the tooltip and name read 5 of 8 or 5 of 12.
+Wear on objects: a coat is 8 uses. Each burn spends one whole use. Outdoors (any object with an outdoor side) the coat also wears with time, steadily: a full coat is gone after the sandbox setting `SilverCoatExteriorHours` game hours (default 72, 0 = never), a coat that is half used is gone in half that, and so on. The stored value is the uses at a stored world-age time; the uses left now are worked out whenever someone looks, and every write moves the stored time to the present. Indoor objects wear only by use. A coat that has worn away is wiped on the server and in single player; a multiplayer client only reads. The clock is world age in game hours, which is saved with the world and does not run while the server is down, so reloading needs no prorating: the next read gives the right amount.
+Returned items: a barricade with a fraction f of a coat left gives back planks or bars with f of that item's own full coat (8 for wood, 12 for metal, at least 1).
+Sync: every change to an object's coat is saved to the object, sent with `transmitModData`, and broadcast from the server as `SilverObjectSync` {x, y, z, idx, kind, uses, at}. The client finds the object by square and index, checking the kind (door or barricade), and writes the same values. `SilverObjectSpend` now carries idx and kind so it covers barricades and bars as well as doors. Item mod data for returned planks keeps the existing guarded item sync only, which has not been checked in a real server.
+Savage rules (every savage, all in `WTAGarouSavageBrain.lua`):
+- Opening a coated door with hands burns for the scattered silver hit (14 percent of planned health, same floor) and spends a use. It does not make the savage limp. Only scattered silver limps (`sLimpUntil` is set in the scatter code only).
+- Bashing a barricade that is coated (planks, sheet or bars, including window bars): the savage takes the one burn, does not start the bash, spends a use, and stops choosing that door or window (`md.sAvoid`) for as long as the barricade is still coated. `findObstacle` and `seekEntry` skip it.
+- A savage with hands (the Berserker) takes plank barricades down by hand (`unbarricade`): one plank every `S.PLANK_SECONDS` (3 s). Single player removes the plank directly; multiplayer sends `SavageRemovePlank` {x, y, z, idx} and the server checks distance (20 tiles), planks only, and at most one plank per sender per 1.5 s before calling `removePlank` and `sendObjectChange`. If the barricade is coated, the first plank burns the savage and it then leaves that barricade alone. An uncoated one is cleared plank by plank. Metal sheet and bars are still bashed.
+- A locked door that is bashed does not burn: the coat is on the handle only. A wolf never opens a door.
+- Not possible from this mod: the engine's own zombie bashing on its own path (not our seeker) is not intercepted.
+Files: `WTAGarouSilverObjects.lua` (shared), `WTAGarouSilverObjectsServer.lua`, `WTAGarouSilverObjectsClient.lua` (world menu only), `WTAGarouSilverAmmo.lua` (wood constants, `canCoatWoodWeapon`, `OnTestCoatWoodInput`, `OnCoatWoodWeapon`, `maxUsesFor`, optional hits and fraction on `applyCoat`), `WTAGarouSavageBrain.lua` (`coatBurn`, `removePlank`, `avoid`, `findObstacle` ctx), `WTAGarouSavage.lua` (`PLANK_SECONDS`), `WTAGarouSavageServer.lua` (`SavageRemovePlank`), `WTAGarouClient.lua` (`SilverObjectSync` handler), `silver_recipes.txt`, `Translate/EN/Recipes.json`, tests.
+Untouched: the metal recipe and its numbers, held-silver burns, scattered silver and its limp, the forge recipe list, savage health and damage, all Java and the jar (no re-sign), the version string.
+Regression checklist: an uncoated door, window and barricade behave as before for everyone; a human opens and takes down coated things unharmed; gloves stop every burn and spend nothing; closing a coated door or window does not burn; a metal weapon still coats through its recipe with 12 hits; a wooden plank, bat or broom shows the wood recipe when the vessel is in the inventory and a metal weapon does not; the coated door left outdoors is half gone after 36 hours; a half-used coat is gone in 36; with the setting at 0 nothing washes off; an indoor door keeps its coat for days; a savage no longer limps after a door; a savage leaves a coated barricade after one burn; the savage sims and `savage_test` are unchanged.
+Verification: mock tests only (`silver_objects_test`, 170 checks). Nothing here has run in the game or on a server. Unchecked in the game: that `removePlank(nil)` leaves no stray item or sound, that `getThumpableFor` returns the barricade for a barricaded window, and the client sync on a real dedicated server.
+
+### Next update: shift yell, random beast grunts, first cursed shift
+Target: shifting at Resolve level 0 has a chance of a server-side yell (a roar in beast forms) with the manual shout's noise range; beast forms grunt at random during the shift channel instead of immediately; the first forced cursed shift is a locked six-second channel.
+- Yell: `WTAGarouShiftYell.lua`. One roll per shift (chance 0.35) when Resolve is 0, scheduled between 20 and 80 percent of the channel. Server `addSound` radius: human 30, Crinos 45 (the Crinos roar), Hispo 30, Lupus 20. The client plays the matching sound (`ShiftYell`). Applies to garou and cursed, voluntary and forced shifts.
+- Grunts: beast channels no longer play the voice at the start. Roll every 0.5 s with chance 0.30 after a 0.3 s delay, with a minimum gap (Crinos 6 s, wolf 1.4 s). Human channel voice is unchanged.
+- First cursed shift: `WTAGarou.CursedFirstShift` / `ForcedShiftSecondsFor`. Forced, cursed, first change is 6 s and cannot be shortened by Resolve; the flag `cursedFirstShiftDone` is set when that change lands. Later shifts keep their 3 s. Existing cursed characters have no history, so their next forced change is their six-second one.
+Untouched: garou voluntary channel lengths, the human shift voice, forced-shift timing after the first, Resolve rules.
+Regression checklist: a garou at Resolve 1 or more never yells on shift; the beast shift bed still plays at once; Crinos grunts are at least 6 s apart; a cancelled shift never yells; the second cursed shift is 3 s.
+Verification: `shift_yell_test` (40 checks), `shift_sounds_test`, `cursed_test`. Mock tests only.
+
+### Next update: Startup panel on a new single-player character
+
+Bug report: after dying in single player and choosing "Continue with a new character", the Werewolf Startup panel (Origin, coat, baseline Rage) did not reset.
+
+Cause (not confirmed in game): the panel was only hidden on death, never removed, and it was tracked by the old character. A new character reuses player slot 0, so nothing told the old panel it was done. Reading the code, I could not find one single spot that carries the old picks over, so the fix covers each path.
+
+Changed, in `client/WTAGarouWolfCoat.lua` only:
+- On death the panel is removed from the UI (and its "Are you sure?" box is closed), not just hidden, and the prompt flags for that character are dropped.
+- On OnCreatePlayer, any panel left from a dead or replaced character in the same slot is removed and the Startup prompt is worked out again from the new character's own data.
+- A panel whose character is dead or replaced hides itself and does not draw, and each player update removes such a panel.
+- New helpers: `Coat.destroy`, `Coat.sweepStale`, `Coat.forgetPlayer`, `Coat.windowFor`.
+
+Untouched: the server coat handler, the locking rules, the Rage panel and its Startup button, the "Become a werewolf?" offer, and the X button on the panel.
+
+Regression checklist:
+- Open Startup, die, choose Continue with a new character: no old panel, and a Garou new character gets a fresh panel with nothing picked and nothing locked.
+- A new human character gets no panel.
+- A living character's panel stays open and keeps working (pick, Confirm, gear, tail, legs, head).
+- Open Startup with the Rage panel button, close with X, reopen: still works.
+- Split screen: player 2's panel is not removed when player 1 dies.
+- Multiplayer: the first prompt still waits for the server reply.
+
+### Next update: Moon exposure reading in the Rage panel header
+
+Target: the Rage panel title bar shows "Moon NN%" at its right edge, in white, the same white as the moon-adjusted baseline marker on the Rage meter.
+
+Changed, in `client/WTAGarouHUD.lua` only: `WTAGarou.HUD.MOON_RGB`, `MOON_RIGHT_PAD`, `WTAGarou.HUD.moonText(data)`, and `drawRageTitle` draws the text in both the collapsed and expanded panel. The number is `moonExposure` (0 to 1) rounded to a whole percent. Garou and cursed both show it. Nothing is drawn when the moon-light system is switched off.
+
+Untouched: the "Rage: N" title, the meter, the baseline marker, every Rage rule.
+
+Regression checklist:
+- Panel title still reads "Rage: N", centred, in the collapsed and expanded states.
+- Under a full moon outside, the title shows Moon 100%. In daylight or indoors it shows Moon 0%.
+- A cursed character shows the night-only value.
+- Narrow panel: the moon text does not overlap the title.
+
+Verification: `channel_hud_test`. Mock tests only.
+
+### Next update: Frenzy Dream
+
+Target: a character who falls asleep dreams when any of these is true: a Garou at Rage 90 or more; a cursed werewolf under 60 percent moonlight or more; ANY werewolf asleep in Crinos (guaranteed, any Rage, any moon). The only skips are: dead, a dream that ended less than 120 s ago, the sandbox switch, or waking before the sound (unlikely, sleep normally lasts 10 s or more). Form, vehicle and a shift in flight do not skip it.
+
+The order is strict and each step waits for the one before:
+1. 5 s of sleep.
+2. The crinos shift timer sound plays.
+3. Clothes drop (every worn item a shift would tear off, undamaged, recorded in the Wardrobe). The server checks that none are left and retries up to 3 times, 0.5 s apart, then moves on and logs it.
+4. The sleeper is teleported, still asleep, to a random outdoor square 25 to 70 tiles away (12 to 35 if nothing fits). A vehicle is exited first.
+5. The server waits until the sleeper is within 3 tiles of the target (or 6 s), then kills the zombies within 15 tiles of where the sleeper actually is.
+6. When the engine ends the sleep: Rage 0, full stomach, hunger 0, Tired (fatigue 0.72) and Uncomfortable (discomfort 0.5), then the get-up. Three seconds later the same values are applied again and the three moodle levels are logged.
+If the sleeper wakes after the sound, the remaining steps still run in the same order with the pauses removed.
+
+Changed:
+- New `shared/WTAGarouFrenzyDream.lua`: trigger rules, the state machine, site picking, zombie kill, aftermath, the client presentation (`FD.clientReceive`) and the forced sleep (`FD.forceSleep`). All numbers are constants at the top of the file.
+- `server/WTAGarouServer.lua`: requires it, calls `FrenzyDream.step` from the Rage update (before the throttle), and `updateCrinosCountdown` stands down while a dream is running so no forced Crinos shift lands on a sleeper.
+- `client/WTAGarouClient.lua`: routes the `FrenzyDream` command.
+- `shared/WTAGarouClothing.lua`: `Clothing.dropUndamaged` (record in the Wardrobe, then the same drop path a shift uses; no damage, no holes; server path is networked).
+- `shared/WTAGarouDefinitions.lua`: `Settings.AllowFrenzyDream`. Sandbox option `WTAGarou.FrenzyDream` (default on) in `sandbox-options.txt` and `Translate/EN/Sandbox.json`.
+- Cheat: `client/WTAGarouTestPanel.lua` button "Frenzy dream", `client/WTAGarouDebug.lua` `/garou frenzydream`, `server/WTAGarouServer.lua` `DebugFrenzyDream`. It puts the player to sleep with the vanilla Sleep menu calls and forces the dream. It ignores Rage, form, cooldown and the sandbox switch.
+
+Untouched: the Crinos strip and its damage, Dress, the Rage rules, the countdown rules for anyone who is awake, the sound files, Java.
+
+Not confirmed in game (the log lines to look for all start with `[WTAGarou][FrenzyDream]`):
+- Whether the engine keeps a character asleep after the teleport with no bed. The log prints the position and `asleep` on the client at the move.
+- Whether `HealthFromFoodTimer` 10000 reaches moodle level 4, and whether the Tired and Uncomfortable stats stick. The log prints `full= tired= uncomfortable=` at waking and again 3 s later.
+- Whether the engine plays the get-up by itself. The client logs `asleep` and `onGround` on waking and only asks for the get-up when the character is awake and still on the ground.
+- Whether `Kill` on a zombie is silent and works on a server for zombies a client owns.
+- How far from the sleeper the server has loaded squares. A site is only chosen from squares that are loaded right now.
+- Whether `vehicle:exit` works on a sleeper.
+- Whether the forced sleep (cheat) behaves like the Sleep menu with no bed.
+
+Regression checklist:
+- A Garou at Rage 89 or below falls asleep out of Crinos: nothing happens. At 90 or more: the dream.
+- Asleep in Crinos at Rage 0: the dream.
+- A cursed werewolf asleep in daylight, not in Crinos: nothing happens. Under 60 percent moon: the dream.
+- Waking before the sound: nothing happens at all.
+- Sandbox option off: no natural dream; the cheat still works.
+- Dropped clothes are at the bed, condition unchanged, and listed in Dress. Log order: sound, clothes, move, arrived, zombies killed, wake.
+- A second dream does not start within 120 s of waking.
+- Awake, Rage 100: the Crinos countdown, Resist and forced shift behave exactly as before.
+- Multiplayer: the sleeper's own client plays the sound and moves; other players see the clothes on the floor.
+
+Verification: `frenzy_dream_test` (69 checks), `multiplayer_items_test` (dream drop). Mock tests only.
+
+### Next update: Frenzy state
+
+Target: a short frenzy in which the player KEEPS CONTROL. Every 4 to 8 s the beast queues one random action: walk to a free square 6 to 14 tiles away, eat the best food within 6 tiles or in the pack (meat first, never rotten), or (Garou or cursed) shift to Crinos and charge the nearest zombie within 20 tiles. Weights: hunger raises eat, the larger of Panic and Stress plus Rage raise walk, Rage raises attack. No food means no eat; no zombie means no attack. Moving or pressing cancel interrupts every action. Nothing new is queued while the player is already doing an action.
+
+Natural start (server, only with the sandbox option on): Crinos at Rage 90 or more, or any werewolf who is Very Hungry (45 percent), rolls 10 percent every 5 s, at most once per 5 minutes. It never starts or continues while asleep or in a Frenzy Dream, and ends on death. Length: sandbox `WTAGarou.FrenzyDuration` (default 20 s, 5 to 120).
+
+Changed:
+- New `shared/WTAGarouFrenzy.lua`: pure trigger and weights, the server start and stop, the client action queue.
+- `server/WTAGarouServer.lua`: requires it, calls `Frenzy.step` after `FrenzyDream.step` in the Rage update (before the throttle), handlers `DebugFrenzyDream` and `DebugFrenzy`.
+- `client/WTAGarouClient.lua`: routes the `Frenzy` command.
+- `shared/WTAGarouDefinitions.lua`: `Settings.AllowFrenzy`, `Settings.FrenzySeconds`. Sandbox options `WTAGarou.FrenzyState` (default OFF) and `WTAGarou.FrenzyDuration`, with translations.
+- Cheats: `client/WTAGarouTestPanel.lua` buttons "Frenzy" and "Length N s" (cycles 10, 20, 30, 60, 120), `client/WTAGarouDebug.lua` `/garou frenzy [seconds]` and `/garou frenzytime`. The cheat ignores the sandbox option, Rage, hunger and form.
+
+Untouched: Rage rules, shifting and its channel, Resist, combat damage, the sleep and dream code (other than the stand-down), Java.
+
+Not confirmed in game (log lines start with `[WTAGarou][Frenzy]`):
+- Whether `ISInventoryPaneContextMenu.eatItem` picks up and eats floor food by itself.
+- Whether `pressedAttack(true)` from Lua makes the character swing. The log prints `first swing sent (pressedAttack call ok=...)`; whether a zombie was hit has to be watched.
+- Whether the Panic and Stress stats read as 0 to 1 (the code also accepts 0 to 100).
+- Whether the path actions are interrupted by movement exactly like a click-to-walk.
+
+Regression checklist:
+- Sandbox option off (default): no frenzy ever starts by itself.
+- Cheat button: the line is said, then an action is queued within about 2 s and every 4 to 8 s after, until the length ends.
+- Moving the character cancels the action in progress.
+- Falling asleep ends the frenzy; the cheat does nothing while asleep.
+- Rage 100 in Crinos, awake, option off: the Crinos countdown, Resist and forced shift behave exactly as before.
+
+Verification: `frenzy_test` (50 checks). Mock tests only.
+
+### Next update: Keen Hearing bundle, cursed refund 2, sound log
+
+What changed, in plain words:
+- Both werewolf traits now also grant Keen Hearing (vanilla `base:keenhearing`) next to Fast Healer, Hearty Appetite and Cat's Eyes. Granted traits are not charged.
+- Garou cost stays 8. Cursed Werewolf cost changed from -4 to -2, so picking the curse at creation now gives 2 points, not 4. Older docs (`CHANGELOG_059.md`, `CURSED_WEREWOLF_054.md`) still say 4; they are history.
+- Keen Hearing cannot coexist with Deaf or Hard of Hearing, so both are replaced on pick, like Slow Healer and Light Eater. At creation that is the `REPLACED` list in `client/WTAGarouTraitSettings.lua` (both kinds). On a played character (opt-in, bite, pact, `/garou trait`) it is `shared/WTAGarouTraitBundle.lua`.
+- Keen Hearing, Deaf and Hard of Hearing are "soft" entries in the bundle. If this build has no matching `CharacterTrait` constant, that entry is skipped and one line is logged (`[WTAGarou][TraitBundle]`). The rest of the grant still works. All the other entries are still all-or-nothing.
+- New log-only sound logger: `client/WTAGarouSoundLog.lua`. Off by default. It only listens to `Events.OnWorldSound` while on. Nothing in the game changes.
+
+Files changed: `scripts/characters/wtagarou_traits.txt`, `wtagarou_cursed_trait.txt`, `shared/WTAGarouTraitBundle.lua`, `client/WTAGarouTraitSettings.lua`, `client/WTAGarouSoundLog.lua` (new), `client/WTAGarouDebug.lua` (`/garou soundlog`), `client/WTAGarouTestPanel.lua` (two buttons on the Reset identity row), text in `shared/Translate/EN/UI.json` and `Sandbox.json`, `client/WTAGarouEnrollment.lua`, `client/WTAGarouClient.lua`, `client/WTAGarouPact.lua`. No Java.
+
+Untouched: Garou cost and skill boosts, Cat's Eyes, Fast Healer and Hearty Appetite grants, the cursed "no points given or taken" opt-in text, hearing range itself (no overstimulation is built), every form and Rage rule.
+
+Not confirmed in game:
+- `CharacterTrait.KEEN_HEARING`, `DEAF` and `HARD_OF_HEARING` exist by those names (Keen Hearing is documented; the other two are assumed by pattern).
+- The creation screen accepts `base:keenhearing` as a granted trait and shows it free.
+- `Events.OnWorldSound` fires on the client in SP and in MP, and what the radius and volume values look like.
+- `getDetectionRange()` returns the number the header prints.
+
+Regression checklist:
+- New Werewolf character: 8 points spent, Keen Hearing, Fast Healer, Hearty Appetite and Cat's Eyes present. Pick Deaf first, then Werewolf: Deaf is removed and hidden.
+- New Cursed Werewolf character: 2 points given (was 4), same four companions. Slow Healer, Light Eater, Deaf and Hard of Hearing are replaced.
+- Deaf or Hard of Hearing character takes the opt-in, a bite reveal or the pact: they lose it and gain Keen Hearing, no error in the console.
+- Remove the werewolf trait with `/garou trait` remove: companions stay, as before.
+- `/garou soundlog on`: header line with detection range and trait state, then `[WTAGarou][SoundLog] new:` lines. Fire a gun, run a generator, honk a car horn, walk past zombies. Summary every 60 s and on `off`. After `off`, no more SoundLog lines.
+
+### Next update: Near-Human claws
+
+Target: Near-Human (Glabro) with empty hands plays the same one-handed claw swing as the Berserker war form (Crinos) on the attack button, and its unarmed hits play the same zombie scratch sound.
+
+How the Berserker does it (and why this needed no Java): `client/WTAGarouCrinosAttack.lua` `Attack.refresh` sets the animation flag `WTAGarouCrinosUnarmed` when the form is allowed and the hands are empty. Java (`CrinosSwingRuntime`) only reads that flag by name and decides per press whether it was the attack button or the spacebar. The animation nodes (`AnimSets/player/shove` and `shoveAim` `WTAGarouCrinosClaw.xml`) only look at flags. The sound is looked up per form in `Attack.HIT_SOUNDS`.
+
+Changed, in `client/WTAGarouCrinosAttack.lua` only: new `Attack.CLAW_FORMS` (Crinos, Glabro), used by `Attack.refresh`; `Attack.HIT_SOUNDS.Glabro = "ZombieScratch"`. No Java, no animation file, no jar.
+
+Untouched: Crinos, Hispo and Lupus behavior, the spacebar shove (vanilla node and vanilla audio), the stomp, the savage Berserker, Glabro damage and knockback, Glabro blood (none added), the claw diagnostic (still Crinos only).
+
+Not confirmed in game: that the one-handed swing looks right on the Glabro model and that the attack lands at the same moment; scratch sound volume on Glabro; the swing on a remote Glabro in co-op.
+
+Regression checklist:
+- Glabro, empty hands, attack button: one-handed swing and a scratch on a zombie hit. Spacebar: vanilla shove and audio.
+- Glabro holding anything in either hand: vanilla swing, no scratch.
+- Glabro in a vehicle or on a stomp: nothing changes.
+- Homid: still vanilla. Crinos: still claws with blood. Hispo and Lupus: still bite.
+- Shift Glabro to Homid mid-fight: the claw swing stops at once.
+- A second co-op player sees the Glabro swing and hears no doubled scratch.
+
+### Next update: claws need only the primary hand empty
+
+Target: the one-handed claw swing and the scratch sound (Berserker and Near-Human) turn on when the primary hand is empty. An item in the off hand no longer turns them off, since the primary hand is the one that swings.
+
+Changed, in `client/WTAGarouCrinosAttack.lua` only: `emptyHands` became `primaryFree` and checks the primary hand only. Used by `Attack.refresh`, the claw diagnostic and the hit sound's skip check (its log reason now reads "primary hand not empty"). No Java, no animation file.
+
+Untouched: the form list, the sound and blood tables, a primary-hand item (still vanilla), a two-handed weapon (fills the primary hand too, still vanilla), the spacebar shove, the stomp, the vehicle rule.
+
+Not confirmed in game: that the engine still uses bare-hands damage when only the off hand is full, and how the claw swing looks with an off-hand item (the swing mask is the upper body and arm bones).
+
+Regression checklist:
+- Crinos or Glabro, off hand holding something, primary empty: attack button gives the one-handed claw swing and a scratch on a zombie hit.
+- Primary hand holding anything, or a two-handed weapon: vanilla swing and audio, no scratch.
+- Equipping and unequipping each hand updates the swing at once, with no relog.
+
+### Next update: co-op test fixes (silver objects, moon fade, Resolve name, frenzy off, voices, Frenzy Dream, halo lift)
+
+Target: the fixes from the bandits + Week One + NPC crew co-op test.
+
+Changed:
+- `shared/WTAGarouSilverObjects.lua`, `client/WTAGarouSilverObjectsClient.lua`, `server/WTAGarouSilverObjectsServer.lua`: door burn moved from the ISOpenCloseDoor patch to a client door watcher (the E key opens doors from Java). Bare-hand hits on a coated door or barricade burn (OnWeaponSwing, empty primary hand, no gloves, rate-limited on the server). Nailing a coated plank, sheet or bars carries the coat to the barricade (ISBarricadeAction complete). Menu line is "Silvered Barricade: N hours left" outdoors, "Silvered Barricade" indoors (same for Door and Window Bars).
+- `server/WTAGarouScatter.lua`: coated doors and barricades count for the silver smell.
+- `client/WTAGarouHUD.lua`: moon reading fades to 70% gray and 70% opacity as the moon falls to 0%.
+- `shared/WTAGarouPerkNames.lua` (new): re-reads skill names after mod translations load, so the level-up halo says "Resolve".
+- `shared/WTAGarouFrenzy.lua`, `sandbox-options.txt`, `client/WTAGarouTestPanel.lua`, `client/WTAGarouDebug.lua`: Frenzy state disabled and hidden (no Crinos shift from it, no options, no panel row, debug commands print "disabled"). The 100-Rage forced shift is untouched.
+- Java `BeastVoiceRuntime` + `wtagarou_sounds.txt`: Crinos grunt replacement (vault, effort) is a new random group `WTAGarou_CrinosGrunt` of Crinos growl, Crinos shift and Hispo growl.
+- `client/WTAGarouVisual.lua`: Glabro with the wolf head on uses the Hispo voice profile; the cache key includes the head so toggling it re-sends.
+- `shared/WTAGarouFrenzyDream.lua`: forced sleep in a car sends vanilla "onVehicleSleep" so the server sees it; the move leaves the car with the vanilla outside position (no damage). Natural dreams wait for the sleep fast-forward (all asleep or clock sped up); the 5 s countdown starts then, cancels if fast-forward stops. The judgment uses Rage/moon/form from when sleep began, once per sleep. The cheat skips the fast-forward check. Zombie clear repeats once a second for 8 s after arriving; the client logs living zombies near it on waking.
+- Java `HaloLiftRuntime` + `HaloLiftRenderPatch` + `HaloLiftCoordsPatch`, `shared/WTAGarouDefinitions.lua` `WTAGarou.HALO_LIFT` (Glabro 32 px, Crinos 84 px, estimates): halo text, username and action bar sit higher over Glabro and Crinos.
+
+Untouched: weapon coats, window bar burn on opening, unbarricade burn, savage health/damage, Frenzy Dream steps and their order, the 100-Rage forced shift, Hispo/Lupus voices, Homid text position.
+
+Java changed: rebuild done; run `tools/sign_jar.bat` for a new `WTAGarouVisuals.jar.zbs`.
+
+Not confirmed in game: door watcher on a door someone else opens nearby, OnWeaponSwing reaching a barricade hit, barricade coat carry in MP, PerkFactory.initTranslations fixing the halo, vehicle sleep through onVehicleSleep, fast-forward detection on the host (allPlayersAsleep / getTrueMultiplier), the repeat sweep catching late zombies, halo lift values.
+
+Regression checklist:
+- Open a coated door with E, bare hands: one hand burns. With gloves: no burn.
+- Punch a coated door, barricade, sheet and bars with empty primary hand: burn, at most once per second.
+- Nail a coated plank, unbarricade: silvered plank back and a burn. Nail it again: barricade still coated.
+- Context menu: "Silvered Barricade: N hours left" outside, "Silvered Barricade" inside.
+- Stand by a coated door: "You smell silver" halo.
+- Moon reading at full moon: white, full opacity; at new moon: gray, 70%.
+- Resolve level up halo reads "+1 Resolve".
+- Frenzy: no panel row, no sandbox option, never starts; 100 Rage still forces Crinos.
+- Crinos vaulting a fence: mix of growl, shift and Hispo growl.
+- Glabro with wolf head: Hispo Q and grunts; head off: Glabro voice again.
+- Sleep normally in co-op with Rage 90+: no dream until everyone sleeps and time speeds up, then 5 s, cue, strip, move, kill, wake.
+- Cheat dream in a car: sleep starts, character leaves the car on teleport, car undamaged.
+- After a dream: log line "livingZombiesNear=" should be 0.
+- Glabro and Crinos: halo text clears the head; Homid unchanged.

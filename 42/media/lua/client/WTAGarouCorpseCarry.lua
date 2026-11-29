@@ -50,6 +50,14 @@ end
 --- Turn a ground corpse into an inventory item and add it to the player.
 function CC.stow(player, body)
     if not CC.allowed(player) or not isHumanCorpse(body) then return false end
+    -- Next update: in multiplayer the server refused the ground removal ("tried
+    -- to remove a corpse without permission") while this client still made the
+    -- item, so the body stayed AND the item existed. A player may only remove a
+    -- body they are carrying, so on a client the ground stow is not offered.
+    if isClient and isClient() then
+        notice("grab the corpse first, then use Stow carried corpse")
+        return false
+    end
     local item
     -- false = the networked IsoGridSquare.removeCorpse path (clients send
     -- the removal; single player removes directly).
@@ -141,7 +149,10 @@ function CC.fillWorldMenu(playerNum, context, worldObjects, test)
         for _, body in ipairs(bodies) do
             if isHumanCorpse(body) and not seen[body] then
                 seen[body] = true
-                context:addOption("Stow corpse", player, CC.queueStow, body)
+                -- Multiplayer: only the carried corpse can be stowed (see CC.stow).
+                if not (isClient and isClient()) then
+                    context:addOption("Stow corpse", player, CC.queueStow, body)
+                end
             end
         end
     end

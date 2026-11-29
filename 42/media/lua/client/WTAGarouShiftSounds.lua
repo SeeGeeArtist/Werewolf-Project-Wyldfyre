@@ -132,9 +132,33 @@ function SS.onChannelStart(player, targetForm)
     local bed = SS.play(player, "start", names.CHANNEL_START)
     local current = currentFormOf(player)
     local kind = SS.voiceKind(tostring(targetForm), current)
-    SS.voice[key] = { kind = kind, idx = 0, form = current }
-    SS.playVoice(player, key)
+    local t = now()
+    SS.voice[key] = { kind = kind, idx = 0, form = current, last = t, started = t, nextRoll = t }
+    if kind == "human" then
+        SS.playVoice(player, key)        -- unchanged: the human voice opens the channel
+    else
+        -- Next update: beast voices are rolled at random while the channel
+        -- runs (SS.beastRoll), not played the instant it starts.
+        local cfg = WTAGarou.ShiftSounds or {}
+        SS.voice[key].nextRoll = t + (tonumber(cfg.BEAST_VOICE_FIRST_DELAY) or 0.3)
+    end
     return bed
+end
+
+function SS.random()
+    if ZombRand then return ZombRand(1000) / 1000 end
+    return math.random()
+end
+
+-- One roll for a beast voice. True when a grunt should play now.
+-- Pure apart from SS.random, so the tests can pin it.
+function SS.beastRoll(v, t)
+    local cfg = WTAGarou.ShiftSounds or {}
+    if t < (v.nextRoll or 0) then return false end
+    v.nextRoll = t + (tonumber(cfg.BEAST_VOICE_ROLL_SECONDS) or 0.5)
+    local gap = ((cfg.BEAST_VOICE_MIN_GAP or {})[v.kind]) or 1.4
+    if v.played and (t - (v.last or 0)) < gap then return false end
+    return SS.random() < (tonumber(cfg.BEAST_VOICE_CHANCE) or 0.3)
 end
 
 -- Called every update while a shift channel owns the timed action. Restarts
@@ -149,7 +173,12 @@ function SS.onChannelTick(player)
     local t = now()
     local result = nil
     local v = SS.voice[key]
-    if v and v.kind ~= "crinos" and (t - (v.last or 0)) >= (tonumber(names.VOICE_REPEAT_SECONDS) or 2.4) then
+    if v and v.kind == "human" then
+        if (t - (v.last or 0)) >= (tonumber(names.VOICE_REPEAT_SECONDS) or 2.4) then
+            result = SS.playVoice(player, key)
+        end
+    elseif v and SS.beastRoll(v, t) then
+        v.played = true
         result = SS.playVoice(player, key)
     end
     local period = tonumber(names.REPEAT_SECONDS) or 1.8
@@ -282,4 +311,22 @@ end
 function SS.onCountdown(player)
     local names = WTAGarou.ShiftSounds or {}
     return SS.play(player, "countdown", WTAGarou.CrinosCountdownSound or names.COUNTDOWN)
+end
+
+-- Next update: the audible half of the Resolve-0 shift yell. The server has
+-- already made the world sound; this plays the form's roar or bark through
+-- the shifter's emitter (networked, so nearby players hear it) or, for a
+-- human form, the character's own shout. args = ShiftYell from the server.
+function SS.onYell(player, args)
+    if not player or not args then return nil end
+    local handle = nil
+    if args.kind == "human" or not args.sound then
+        pcall(function()
+            if player.Callout then player:Callout(false) end
+        end)
+        return nil
+    end
+    handle = SS.play(player, "yell", args.sound)
+    if args.text and player.Say then pcall(function() player:Say(args.text) end) end
+    return handle
 end

@@ -224,6 +224,21 @@ check(d2 == 1 and shirt2.worldDropped and not shirt2.transmitted and #synced.rem
 check(solo.modelReset == 1, "SP presents immediately (model reset)")
 WTAGarou.Clothing.pendingRips[1] = nil
 
+-- Next update: the Frenzy Dream drop. Undamaged, recorded, server path networked.
+MODE = "server"
+synced = { add = {}, remove = {}, stats = {}, visuals = 0, equip = 0 }
+local sleeper = Player("host", "admin")
+local dShirt = Item("Base.Shirt"); dShirt.loc = "Shirt"; dShirt.cond = 8
+local dHat = Item("Base.Hat"); dHat.loc = "Hat"; dHat.cond = 9
+sleeper.worn = { dShirt, dHat }; sleeper.inv.items = { dShirt, dHat }
+local dBefore = WTAGarou.Wardrobe.count(sleeper)
+local dN = WTAGarou.Clothing.dropUndamaged(sleeper)
+check(dN == 2 and dShirt.worldDropped and dHat.worldDropped, "dream drop puts both worn items on the floor")
+check(dShirt.cond == 8 and dHat.cond == 9, "dream drop leaves the condition untouched")
+check(#WTAGarou.Wardrobe.entriesSince(sleeper, dBefore) == 2, "dream drop records both items in the Wardrobe")
+check(dShirt.transmitted and #synced.remove == 2 and synced.visuals == 1, "dream drop on a server is networked and syncs visuals once")
+check(#sleeper.worn == 0, "nothing is left worn")
+
 -- ===================================================== nitrate report =====
 local function FC(raw, done)
     local fc = { amounts = { raw = raw, done = done } }

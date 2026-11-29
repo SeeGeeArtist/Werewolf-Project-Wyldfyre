@@ -1,0 +1,54 @@
+/*
+    WTAGarou - Savage Werewolf butchering items (feature/savage-werewolf)
+
+    A Savage Werewolf carries nothing. Butchering its corpse gives meat, a hide
+    and an ear. The hide is the vanilla crude leather (Base.Leather_Crude_*),
+    so it is not defined here.
+
+    Icons and models borrow vanilla ones until there is art for these. The
+    ear uses the small meat icon for now.
+*/
+
+module WTAGarou
+{
+    item WerewolfMeat
+    {
+        DisplayName = Werewolf Meat,
+        DisplayCategory = Food,
+        ItemType = base:food,
+        Weight = 0.4,
+        Icon = Smallanimalmeat,
+        BadCold = true,
+        BadInMicrowave = true,
+        DangerousUncooked = true,
+        EvolvedRecipe = Soup:15;Stew:15;Pie:15;Stir fry:15;Sandwich:5|Cooked;Burger:10|Cooked;Salad:10|Cooked;Rice:15;Pasta:15,
+        FoodType = Game,
+        GoodHot = true,
+        IsCookable = true,
+        MinutesToCook = 30,
+        MinutesToBurn = 80,
+        DaysFresh = 2,
+        DaysTotallyRotten = 4,
+        HungerChange = -15,
+        Calories = 220,
+        Carbohydrates = 0,
+        Lipids = 9,
+        Proteins = 34,
+        FishingLure = true,
+        StaticModel = SmallAnimalMeat_Ground,
+        WorldStaticModel = SmallAnimalMeat_Ground,
+        CookingSound = FryingFood,
+    }
+
+    /* Trophy. Does nothing yet. */
+    item WerewolfEar
+    {
+        DisplayName = Werewolf Ear,
+        DisplayCategory = Material,
+        ItemType = base:normal,
+        Weight = 0.1,
+        Icon = Smallanimalmeat,
+        StaticModel = SmallAnimalMeat_Ground,
+        WorldStaticModel = SmallAnimalMeat_Ground,
+    }
+}

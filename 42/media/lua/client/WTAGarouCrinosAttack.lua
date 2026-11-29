@@ -16,7 +16,12 @@ Attack.SWING_VARIABLE = "WTAGarouCrinosSwing"
 -- Verified B42 SoundKey.ZOMBIE_SCRATCH / ZOMBIE_BITE event names (the ones
 -- BodyDamage plays when a zombie lands them), not file paths. Never ask
 -- getSound() to auto-create a missing sound: isKnownSound first, fail closed.
-Attack.HIT_SOUNDS = { Crinos = "ZombieScratch", Hispo = "ZombieBite", Lupus = "ZombieBite" }
+-- Next update: Near-Human (Glabro) has claws too. It uses the same one-handed
+-- swing node and the same scratch sound as the Berserker war form (Crinos).
+-- Glabro flings no blood (no entry in Attack.BLOOD) and its damage is unchanged.
+Attack.HIT_SOUNDS = { Crinos = "ZombieScratch", Glabro = "ZombieScratch", Hispo = "ZombieBite", Lupus = "ZombieBite" }
+-- Forms whose empty-handed attack-button swing plays the one-handed claw node.
+Attack.CLAW_FORMS = { Crinos = true, Glabro = true }
 Attack.HIT_SOUND = Attack.HIT_SOUNDS.Crinos   -- kept for older callers/tests
 -- 0.4.72: those hits also fling blood (vanilla bare hands never do: the
 -- BareHands script has no SplatBloodOnNoDeath, so IsoGameCharacter.Hit
@@ -62,9 +67,11 @@ local warnedSound = {}
 local diagnosticCounts=setmetatable({}, {__mode="k"})
 local diagnosticPending=setmetatable({}, {__mode="k"})
 
-local function emptyHands(player)
-    return player and player.getPrimaryHandItem and player.getSecondaryHandItem
-        and player:getPrimaryHandItem() == nil and player:getSecondaryHandItem() == nil
+-- Next update: only the primary hand has to be empty, since it is the one that
+-- swings. Something carried in the off hand no longer turns the claws off. A
+-- two-handed weapon fills the primary hand too, so it still does.
+local function primaryFree(player)
+    return player and player.getPrimaryHandItem and player:getPrimaryHandItem() == nil
 end
 
 -- Visual.refresh supplies local form or the validated remote snapshot form.
@@ -72,7 +79,7 @@ function Attack.refresh(player, form)
     if not player then return end
     forms[player] = form
     if player.setVariable then
-        local enabled = form == "Crinos" and emptyHands(player)
+        local enabled = Attack.CLAW_FORMS[form] == true and primaryFree(player)
             and not (player.isDead and player:isDead())
             and not (player.getVehicle and player:getVehicle())
         player:setVariable(Attack.VARIABLE, enabled == true)
@@ -107,7 +114,7 @@ end
 -- Wait two local updates after the swing event so selection can settle.
 function Attack.onSwing(player)
     if not (player and player.isLocalPlayer and player:isLocalPlayer()
-            and forms[player]=="Crinos" and emptyHands(player)
+            and forms[player]=="Crinos" and primaryFree(player)
             and not (player.isAimAtFloor and player:isAimAtFloor())) then return end
     if (diagnosticCounts[player] or 0)>=2 or diagnosticPending[player] then return end
     diagnosticCounts[player]=(diagnosticCounts[player] or 0)+1
@@ -118,7 +125,7 @@ function Attack.updateDiagnostic(player)
     if not ticks then return end
     if ticks>1 then diagnosticPending[player]=ticks-1; return end
     diagnosticPending[player]=nil
-    if forms[player]~="Crinos" or not emptyHands(player) then return end
+    if forms[player]~="Crinos" or not primaryFree(player) then return end
     local ok,status=pcall(function()
         if WTAGarouJava and WTAGarouJava.debugCrinosAttack then
             return WTAGarouJava.debugCrinosAttack(player)
@@ -133,13 +140,30 @@ function Attack.onEquip(player)
     Attack.refresh(player, forms[player])
 end
 
+-- 0.5.9 follow-up: why a hit on a zombie by a local player did not scratch.
+-- Logged for the first few, so a test log shows which condition skipped it.
+local function skipReason(player, weapon)
+    if not (player and player.isLocalPlayer and player:isLocalPlayer() and player.getModData) then return "not a local player" end
+    if not primaryFree(player) then return "primary hand not empty" end
+    if not (player.isDead and not player:isDead()) then return "dead" end
+    if not (player.isAimAtFloor and not player:isAimAtFloor()) then return "stomp" end
+    if not (player.isDoShove and player:isDoShove()) then return "isDoShove false" end
+    if not (weapon and weapon.getType and weapon:getType() == "BareHands") then return "weapon is not BareHands" end
+    return nil
+end
+
 function Attack.onHitZombie(zombie, player, bodyPart, weapon)
-    if not (player and player.isLocalPlayer and player:isLocalPlayer()
-            and player.getModData and emptyHands(player)
-            and player.isDead and not player:isDead()
-            and player.isAimAtFloor and not player:isAimAtFloor()   -- stomp keeps vanilla audio
-            and player.isDoShove and player:isDoShove()
-            and weapon and weapon.getType and weapon:getType() == "BareHands") then return end
+    local why = skipReason(player, weapon)
+    if why then
+        local d = player and player.getModData and player:getModData()
+        if d and d.WTAGarou and d.WTAGarou.form == "Crinos" and why ~= "primary hand not empty" and why ~= "stomp" then
+            Attack.skipLogs = (Attack.skipLogs or 0) + 1
+            if Attack.skipLogs <= 8 then
+                print("[WTAGarou][CrinosAttack] hit on a zombie did not scratch: " .. why)
+            end
+        end
+        return
+    end
     local md = player:getModData()
     local data = md and md.WTAGarou
     local sound = data and Attack.HIT_SOUNDS[data.form]
@@ -160,6 +184,23 @@ function Attack.onHitZombie(zombie, player, bodyPart, weapon)
     end
     -- Native bank event uses normal SFX volume, not the custom OGG correction.
     -- Only the local attacker starts it; native emitter handles MP replication.
+    -- 0.5.9 follow-up: the character emitter does not start a sound that is
+    -- still playing, so with swings closer together than the clip is long
+    -- only every other hit scratched. Stop the old instance first so every
+    -- hit makes its own sound. The first few are logged to show if it was
+    -- still playing.
+    local em
+    pcall(function() em = player.getEmitter and player:getEmitter() end)
+    local wasPlaying = false
+    if em then
+        pcall(function() wasPlaying = em.isPlaying and em:isPlaying(sound) == true end)
+        if wasPlaying then pcall(function() em:stopSoundByName(sound) end) end
+    end
+    Attack.hitSoundLogs = (Attack.hitSoundLogs or 0) + 1
+    if Attack.hitSoundLogs <= 12 then
+        print(string.format("[WTAGarou][CrinosAttack] hit sound %s; the last one %s", tostring(sound),
+            wasPlaying and "was still playing and was stopped" or "had finished"))
+    end
     if player.playSound then player:playSound(sound) end
 end
 

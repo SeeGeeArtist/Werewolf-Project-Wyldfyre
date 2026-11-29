@@ -311,10 +311,19 @@ end
 -- this client treat every Garou by its real form.
 local function applyStealth(player, form)
     if not (WTAGarouJava and WTAGarouJava.setNoise) then return end
-    if stealthForms[player] == form then return end
-    stealthForms[player] = form
+    -- Next update: Glabro wearing the wolf head speaks with the Hispo voice
+    -- (Q bark/growl and the beast grunts). The cache key includes the head so
+    -- putting it on or taking it off re-sends the profile.
+    local hispoVoice = form == "Glabro" and glabroHeadWanted(player) == true
+    local key = hispoVoice and "Glabro+head" or form
+    if stealthForms[player] == key then return end
+    stealthForms[player] = key
+    -- Next update: tell the log-only sound audit which form this player is in.
+    pcall(function()
+        if WTAGarouJava.setAuditForm then WTAGarouJava.setAuditForm(player, tostring(form)) end
+    end)
     local st = (WTAGarou.Stealth or {})[form] or {}
-    local voice = (WTAGarou.Voice or {})[form]
+    local voice = (WTAGarou.Voice or {})[hispoVoice and "Hispo" or form]
     local wolf = (WTAGarou.WolfSounds and WTAGarou.WolfSounds.FORMS or {})[form] == true
     pcall(function()
         -- stepSound: wolf forms replace the human bank with it; 0.4.67 human-
@@ -734,6 +743,11 @@ function Visual.refresh(player, force)
     if WTAGarouJava and WTAGarouJava.setFurInsulation then
         local floor = WTAGarou.FurInsulation(form)
         pcall(function() WTAGarouJava.setFurInsulation(player, floor) end)
+    end
+    -- Next update: lift the halo/name text over Glabro and Crinos heads.
+    if WTAGarouJava and WTAGarouJava.setHaloLift then
+        local lift = WTAGarou.HaloLift and WTAGarou.HaloLift(form) or 0
+        pcall(function() WTAGarouJava.setHaloLift(player, lift) end)
     end
     -- 0.4.39: Crinos/Hispo are flagged in the Java BulkFormRuntime so
     -- BaseVehicle.isEnterBlocked and the window climb know the form.

@@ -14,7 +14,7 @@ local function def(id, cost, granted)
         getCost = function(s) return s.cost end, getLabel = function(s) return s.id end }
 end
 local defs = { slow = def("base:slowhealer", -6), light = def("base:lighteater", -4),
-    cursed = def("wtagarou:cursed", -4, { "base:fasthealer" }), fast = def("base:fasthealer", 6) }
+    cursed = def("wtagarou:cursed", -2, { "base:fasthealer" }), fast = def("base:fasthealer", 6) }
 CharacterCreationProfession = {}
 function CharacterCreationProfession:isTraitEnabled() return true end
 function CharacterCreationProfession:addTrait(trait)
@@ -42,7 +42,7 @@ check(s:isTraitEnabled(defs.cursed), "the curse is still offered with Slow Heale
 s:addTrait(defs.cursed)
 check(has(s, "wtagarou:cursed") and has(s, "base:fasthealer"), "curse and Fast Healer picked")
 check(not has(s, "base:slowhealer") and not has(s, "base:lighteater"), "the curse replaced Slow Healer and Light Eater")
-check(s.pointToSpend == 4, "their points went back; only the curse's 4 remain")
+check(s.pointToSpend == 2, "their points went back; only the curse's 2 remain")
 check(s.repop == 1, "lists refreshed after the replacement")
 
 defs.garou = def("wtagarou:garou", 8, { "base:fasthealer" })
@@ -82,4 +82,22 @@ check(has(g, "base:slowhealer"), "other traits are untouched")
 f = io.open(root .. "/42/media/scripts/characters/wtagarou_cursed_trait.txt"); local txt = f:read("*a"); f:close()
 check(txt:find("MutuallyExclusiveTraits = wtagarou:garou,", 1, true) and not txt:find("base:slowhealer;", 1, true),
     "script no longer excludes Slow Healer / Light Eater")
-print("PASS: " .. checks .. " cursed creation assertions.")
+
+-- Next update: Keen Hearing bundle, so Deaf and Hard of Hearing are replaced too.
+for _, kind in ipairs({ "garou", "cursed" }) do
+    local scr = screen()
+    local deaf, hoh = def("base:deaf", -4), def("base:hardofhearing", -2)
+    scr:addTrait(deaf); scr:addTrait(hoh)
+    check(scr:isTraitEnabled(defs[kind]), kind .. " is still offered with Deaf and Hard of Hearing picked")
+    scr:addTrait(defs[kind])
+    check(not has(scr, "base:deaf") and not has(scr, "base:hardofhearing"), kind .. " replaced Deaf and Hard of Hearing")
+    check(not scr:isTraitEnabled(deaf) and not scr:isTraitEnabled(hoh), "Deaf and Hard of Hearing stay hidden with " .. kind)
+end
+-- Script files: Keen Hearing granted by both, costs as agreed.
+local function slurp(name) local fh = io.open(root .. "/42/media/scripts/characters/" .. name); local t = fh:read("*a"); fh:close(); return t end
+local gs, cs = slurp("wtagarou_traits.txt"), slurp("wtagarou_cursed_trait.txt")
+check(gs:find("GrantedTraits = base:fasthealer;base:heartyappetite;base:nightvision;base:keenhearing", 1, true), "Werewolf script grants Keen Hearing")
+check(cs:find("GrantedTraits = base:fasthealer;base:heartyappetite;base:nightvision;base:keenhearing", 1, true), "Cursed script grants Keen Hearing")
+check(gs:find("Cost = 8,", 1, true), "Werewolf cost is still 8")
+check(cs:find("Cost = -2,", 1, true) and not cs:find("Cost = -4", 1, true), "Cursed refund is 2")
+print(string.format("PASS: %d cursed creation assertions.", checks))

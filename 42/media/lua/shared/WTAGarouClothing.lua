@@ -439,6 +439,22 @@ function WTAGarou.Clothing.dropForbidden(player, formName, opts)
     return dropped, damaged, tore
 end
 
+-- Next update (Frenzy Dream): drop every worn item a shift would tear off,
+-- with NO damage and no holes, and record each in the Wardrobe by exact id.
+-- Safe on a sleeping character (no timed action). Returns the number dropped.
+function WTAGarou.Clothing.dropUndamaged(player)
+    if not player then return 0 end
+    local dropped = 0
+    for _, item in ipairs(WTAGarou.Clothing.stripCandidates(player)) do
+        if WTAGarou.Wardrobe and WTAGarou.Wardrobe.record then
+            WTAGarou.Wardrobe.record(player, item, "shift")
+        end
+        if dropItem(player, item) then dropped = dropped + 1 end
+    end
+    if dropped > 0 and onServer() and type(syncVisuals) == "function" then pcall(syncVisuals, player) end
+    return dropped
+end
+
 -- Client-side presentation of a strip: rip sound, model reset, test-panel
 -- line. Single player calls it from dropForbidden; a remote client calls it
 -- with the `strip` table the server attached to TransformCompleted.

@@ -494,6 +494,8 @@ WTAGarouJava = {
     setVoiceText = function(pl, a, b) java.text[pl] = { a = a, b = b }; return true end,
     setFallSound = function(pl, s) java.fall[pl] = s; return true end,
     setShoutAnim = function(pl, on) java.shoutAnim = java.shoutAnim or {}; java.shoutAnim[pl] = on; return true end,
+    auditForms = {},
+    setAuditForm = function(pl, f) WTAGarouJava.auditForms[pl] = f end,
     slots = {}, slotsEnabled = nil,
     setWolfSlot = function(key, bone, rx, ry, rz, ox, oy, oz)
         WTAGarouJava.slots[key] = { bone = bone, rot = { rx, ry, rz }, off = { ox, oy, oz } } end,
@@ -540,6 +542,7 @@ g.worn = { item("Back", { container = true }) }
 refresh(g, true)
 check(java.noise[g] and java.noise[g].f == 0.5 and java.noise[g].s == 0.6 and java.noise[g].ss == 0.5, "Lupus noise profile")
 check(java.noise[g].wolf == true and java.noise[g].step == "WTAGarou_WolfStep", "Lupus uses wolf steps")
+check(WTAGarouJava.auditForms[g] == "Lupus", "the log-only sound audit is told the player's form")
 check(java.voice[g].a == "WTAGarou_WolfBark" and java.voice[g].b == "WTAGarou_WolfGrowl", "Lupus bark/growl voice")
 check(java.voice[g].ra == 20 and java.voice[g].rb == 4, "Lupus voice radii shorter than human 30/6")
 check(WTAGarou.Voice.Hispo.standing == "WTAGarou_HispoBark" and WTAGarou.Voice.Hispo.crouched == "WTAGarou_HispoGrowl",
@@ -557,6 +560,7 @@ g.md.WTAGarou.form = "Crinos"
 refresh(g, true)
 check(java.noise[g].f == 1.5 and java.noise[g].s == 1.0 and java.noise[g].wolf == false, "Crinos louder, human steps, full visibility")
 check(java.voice[g].a == "WTAGarou_CrinosRoar" and java.voice[g].b == "WTAGarou_CrinosGrowl", "Crinos roar / growl")
+check(WTAGarouJava.auditForms[g] == "Crinos", "the sound audit follows the form change")
 check(java.voice[g].ra == 45 and java.voice[g].rb == 9, "Crinos shout carries farther than human")
 check(java.fall[g] == "", "Crinos has no wolf fall sound")
 check(java.shoutAnim[g] == false and WTAGarou.Voice.Crinos.shoutAnim == false, "0.4.63: Crinos Q shout / whisper plays no gesture animation")
@@ -867,9 +871,9 @@ check(#wv.sounds == 7, "Crinos makes no wolf attack sound")
 -- 0.4.75: the Crinos growls when hurt (pain only; attack/sniff/death stay wolf-only)
 clock = clock + 2
 V.onPlayerGetDamage(wv, "WEAPONHIT", 3)
-check(#wv.sounds == 8 and wv.sounds[8] == "WTAGarou_CrinosGrowl", "Crinos hurt -> growl")
+check(#wv.sounds == 8 and wv.sounds[8] == "WTAGarou_CrinosPain", "Crinos hurt -> pain group")
 clock = clock + 2; V.onWoundCheck(wv, V.painForm(wv)); wv.wounds = 2; clock = clock + 2; V.onWoundCheck(wv, V.painForm(wv))
-check(#wv.sounds == 9 and wv.sounds[9] == "WTAGarou_CrinosGrowl", "a fresh wound on a Crinos growls too")
+check(#wv.sounds == 9 and wv.sounds[9] == "WTAGarou_CrinosPain", "a fresh wound on a Crinos rolls the pain group too")
 check(V.wolfForm(wv) == nil and V.painForm(wv) == "Crinos", "Crinos is a pain form, not a wolf form")
 local n7 = #wv.sounds
 wv.md.WTAGarou.form = "Hispo"

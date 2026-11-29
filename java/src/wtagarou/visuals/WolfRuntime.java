@@ -488,7 +488,9 @@ public final class WolfRuntime {
             looped=Reflect.get(params,"isLooped");
         }
     }
+    private static final Set<String> SAVAGE_ROOT_LOGS = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final Set<String> CORPSE_POSE_LOGS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<String> SAVAGE_CLIP_LOGS = java.util.concurrent.ConcurrentHashMap.newKeySet();
     public static Object beginTrack(Object player, Object params) {
         // play also has String overloads. Do not modify them or double-map.
         if (WOLVES.isEmpty() || params == null || params instanceof String) return null;
@@ -539,6 +541,11 @@ public final class WolfRuntime {
             if (!clips.containsKey(clip)) throw new IllegalStateException("Wolf_idle clip absent");
             float renderScale=WTAGarouJava.scaleFor(character)*BODY_SCALE;
             String baseClip=clip;
+            // 0.5.9 log only: which zombie node became which wolf clip for a savage (once per pair),
+            // so knockdown and death can be mapped from a real log instead of guessed.
+            if (SAVAGE_CLIP_LOGS.size()<60 && SavageRuntime.isSavage(character) && SAVAGE_CLIP_LOGS.add(saved.name+">"+baseClip))
+                System.out.println("[WTAGarou Java][SavageClip] node "+saved.name+" -> "+baseClip
+                        +" (dead="+retainDyingWolf(character)+", forceGetUp="+Boolean.TRUE.equals(Reflect.call(character,"getVariableBoolean",String.class,"forceGetUp"))+")");
             // 0.4.40: corpse handling = a pickup/lay-down/throw clip, or any
             // clip while the wolf is dragging / throwing a body. Dragging
             // plays a gait with the wolf's pose reversed (walking backwards).
@@ -562,7 +569,15 @@ public final class WolfRuntime {
             if (dragging) WolfGrappleRuntime.logDragClip(saved.name,baseClip,reversePose);
             if (corpseClip) WolfGrappleRuntime.markCorpseClip(character,saved.name);
             else WolfGrappleRuntime.clearCorpseClip(character);
-            String adapted=WolfPlayerClips.adapt(data,saved.name,clip,saved.bone,renderScale,reversePose,thrownClip);
+            // 0.5.10: a zombie-hosted savage wolf whose node defers on the
+            // skinned Bip01 (turn-alerted, stagger-back, bump ...) keeps the
+            // wolf root's own rotation; lying clips keep the old behaviour.
+            boolean keepRoot="Bip01".equals(saved.bone) && !corpseClip && !thrownClip
+                    && !"Wolf_dead".equals(baseClip) && !"Wolf_death".equals(baseClip)
+                    && !"Wolf_Sit".equals(baseClip) && !"Wolf_Sit_idle".equals(baseClip)
+                    && !WolfPlayerClips.furnitureRoot(saved.name,saved.bone)
+                    && SavageRuntime.isSavage(character);
+            String adapted=WolfPlayerClips.adapt(data,saved.name,clip,saved.bone,renderScale,reversePose,thrownClip,keepRoot);
             boolean playerMotion=!adapted.equals(clip);
             clip=adapted;
             Reflect.set(params,"animName",clip);
@@ -580,6 +595,14 @@ public final class WolfRuntime {
             // the deferred bone at Bip01 was 0.4.9's remaining rubber band:
             // the engine's Y-axis counter-position ADDS the marker's z.)
             if (retainDyingWolf(character)) Reflect.set(params,"isRagdoll",false);
+            // The wolf root's rotation is constant, so no yaw can be read from
+            // it; the zombie turns by its normal angle step.
+            if (keepRoot && playerMotion) {
+                Reflect.set(params,"useDeferredRotation",false);
+                if (SAVAGE_ROOT_LOGS.size()<16 && SAVAGE_ROOT_LOGS.add(saved.name))
+                    System.out.println("[WTAGarou Java] savage root kept: "+saved.name+" -> "+baseClip
+                            +"; deferred bone "+saved.bone+" keeps the wolf's root rotation; deferred rotation off");
+            }
             if (!playerMotion) {
                 // Raw wolf clip fallback (human clip absent): its marker has a
                 // constant rotation, so animation-driven turning must stay off

@@ -123,6 +123,32 @@ public class WolfPlayerClipsTest {
             close(wolf.getBoneFramesAt(0)[2].position.z,10,"source wolf clip not mutated");
             close(human.getBoneFramesAt(2)[2].position.x,x,"source human clip not mutated");
         }
+        // 0.5.10 savage root: a zombie node defers on the skinned Bip01 (marker == root).
+        // Default derive hands the wolf the HUMAN root rotation (the roll); keepWolfRoot keeps the wolf's.
+        {
+            Frame w0=new Frame(0,0,0,3,0), w1=new Frame(0,1,0,4,0);
+            w0.rotation=new Vec(1.5f,0f,0f); w1.rotation=new Vec(1.5f,0f,0f);
+            Clip wolfRoot=new Clip(1,List.of(w0,w1,new Frame(1,0,7,8,9),new Frame(1,1,8,9,10)),"Wolf_walk",true);
+            Frame h0=at(0,0,0,0,0,"Bip01"), h1=at(0,1.3665f,0,0,0.6f,"Bip01"), h2=at(0,2.733f,0,0,1.2f,"Bip01");
+            h0.rotation=new Vec(0f,0.8f,0f); h1.rotation=new Vec(0f,0.9f,0f); h2.rotation=new Vec(0f,1.0f,0f);
+            Clip humanTurn=new Clip(2.733f,List.of(h0,h1,h2),"Zombie_TurnL180_Alerted",true);
+            Clip replaced=(Clip)WolfPlayerClips.derive(wolfRoot,humanTurn,wolfSkin,humanSkin,"Bip01","Zombie_TurnL180_Alerted",0.6f);
+            check(Arrays.stream(replaced.getBoneFramesAt(0)).allMatch(f->f.rotation.y>0.7f && f.rotation.x==0f),
+                    "default derive replaces the wolf root rotation with the human root (the old roll)");
+            Clip kept=(Clip)WolfPlayerClips.derive(wolfRoot,humanTurn,wolfSkin,humanSkin,"Bip01",
+                    "Zombie_TurnL180_Alerted",0.6f,false,true);
+            Frame[] rootKeys=kept.getBoneFramesAt(0);
+            check(rootKeys.length>=2,"wolf root keys kept");
+            check(Arrays.stream(rootKeys).allMatch(f->f.rotation.x==1.5f && f.rotation.y==0f && f.rotation.z==0f),
+                    "keepWolfRoot keeps the wolf root rotation on every key");
+            close(kept.duration,2.733f,"transition keeps the human duration");
+            Frame last=rootKeys[rootKeys.length-1];
+            close(last.time,2.733f,"root keys run to the end of the human clip");
+            close(last.position.z-rootKeys[0].position.z,1.2f,
+                    "root travel equals the human root travel over the whole clip");
+            check(Arrays.stream(kept.getBoneFramesAt(1)).count()>=2,"non-root pose kept");
+            close(wolfRoot.getBoneFramesAt(0)[0].rotation.x,1.5f,"source wolf clip not mutated");
+        }
         // Idle/turn: no gait in either clip -> native wolf duration, deltas copied 1:1 in time ratio.
         Clip idle=new Clip(3,List.of(at(2,0,0,0,0,"Translation_Data"),at(2,3,0.05f,0,0,"Translation_Data")),"Bob_Idle",true);
         Clip wolfIdle=new Clip(4,List.of(new Frame(0,0,0,3,0),new Frame(0,4,0,3,0)),"Wolf_idle",true);
@@ -386,6 +412,29 @@ public class WolfPlayerClipsTest {
             Object savedWalk=WolfRuntime.beginTrack(p,walk);
             check(savedWalk!=null && walk.useDeferredRotation && !walk.animName.endsWith("pt"),"walking away after the throw is an ordinary gait");
             WolfRuntime.endTrack(savedWalk);
+            // 0.5.10: a turn node deferring on Bip01. Player-style host: unchanged. Savage host: wolf root kept.
+            Frame t0=at(0,0,0,0,0,"Bip01"), t1=at(0,2.733f,0,0,1.2f,"Bip01");
+            t0.rotation=new Vec(0f,0.8f,0f); t1.rotation=new Vec(0f,1.0f,0f);
+            humanSkin.animationClips.put("Zombie_TurnL180_Alerted",new Clip(2.733f,List.of(t0,t1),"Zombie_TurnL180_Alerted",true));
+            WolfCombatTest.Params turn=new WolfCombatTest.Params();
+            turn.animName="Zombie_TurnL180_Alerted"; turn.deferredBoneName="Bip01"; turn.useDeferredRotation=true;
+            Object savedPlain=WolfRuntime.beginTrack(p,turn);
+            check(savedPlain!=null && !turn.animName.endsWith("k") && turn.useDeferredRotation,
+                    "non-savage host: Bip01 turn node is untouched by the savage root fix");
+            WolfRuntime.endTrack(savedPlain);
+            check(WTAGarouJava.markSavage(p.character,"","",""),"host marked savage");
+            turn.animName="Zombie_TurnL180_Alerted"; turn.deferredBoneName="Bip01"; turn.useDeferredRotation=true;
+            Object savedSavage=WolfRuntime.beginTrack(p,turn);
+            check(savedSavage!=null && turn.animName.startsWith("WTAGarou_Player_") && turn.animName.endsWith("k"),
+                    "savage host: Bip01 turn node uses the root-kept clip: "+turn.animName);
+            check(turn.deferredBoneName.equals("Bip01") && !turn.useDeferredRotation,
+                    "savage host: deferred bone kept, deferred rotation off");
+            Clip keptClip=(Clip)wolfSkin.animationClips.get(turn.animName);
+            check(keptClip!=null && Arrays.stream(keptClip.getBoneFramesAt(0)).allMatch(f->f.rotation.y==0f),
+                    "savage host: derived root carries no human root rotation");
+            WolfRuntime.endTrack(savedSavage);
+            check(turn.useDeferredRotation && turn.animName.equals("Zombie_TurnL180_Alerted"),"savage root guard restores pooled parameters");
+            WTAGarouJava.clearSavage(p.character);
             WTAGarouJava.clear(p.character); WTAGarouJava.setWolf(p.character,true);
             check(!WolfGrappleRuntime.recentThrow(p.character,3.0),"clear() forgets the throw");
             // 0.4.42 melee reach: getRangeMod x multiplier for melee only.

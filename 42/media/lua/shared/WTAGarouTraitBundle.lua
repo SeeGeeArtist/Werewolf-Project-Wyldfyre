@@ -4,6 +4,10 @@ WTAGarou = WTAGarou or {}
 WTAGarou.TraitBundle = WTAGarou.TraitBundle or {}
 local B = WTAGarou.TraitBundle
 
+-- Next update: Keen Hearing joins the bundle. Deaf and Hard of Hearing are the
+-- traits it cannot coexist with, so they are cleared like Slow Healer. These
+-- three are "soft": if this build has no constant for one of them it is
+-- skipped (and logged once) instead of cancelling the whole werewolf grant.
 local function resolve(main)
     local garou = main or (WTAGarouTraits and WTAGarouTraits.Garou)
     local T = CharacterTrait
@@ -17,6 +21,18 @@ local function resolve(main)
         {trait = garou, wanted = true},
     }
     for _,entry in ipairs(list) do if not entry.trait then return nil end end
+    local soft = {
+        {"DEAF", false}, {"HARD_OF_HEARING", false}, {"KEEN_HEARING", true},
+    }
+    for _,item in ipairs(soft) do
+        local trait = T[item[1]]
+        if trait then
+            table.insert(list, #list, {trait = trait, wanted = item[2]})
+        elseif not B.warned then
+            B.warned = true
+            print("[WTAGarou][TraitBundle] CharacterTrait." .. item[1] .. " does not exist in this build; the hearing part of the bundle is skipped.")
+        end
+    end
     return list
 end
 
@@ -26,7 +42,7 @@ end
 -- creation-screen exclusions from an already played character.
 -- 0.5.4: kind "cursed" is the Cursed Werewolf trait. 0.5.5: it brings the
 -- same companions as the Garou (Cat's Eyes, Fast Healer, Hearty Appetite,
--- clearing Slow Healer and Light Eater); it has no skill boosts. Removing
+-- Keen Hearing, clearing Slow Healer, Light Eater, Deaf and Hard of Hearing); it has no skill boosts. Removing
 -- either kind removes only its own trait, the companions stay.
 function B.apply(player, removing, kind)
     if not player or not player.getCharacterTraits or not player.modifyTraitXPBoost then

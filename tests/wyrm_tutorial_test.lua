@@ -297,8 +297,8 @@ check(P[7]:find("From the start: the Berzerker sprint knocks down the first thre
       and P[7]:find("Level 2: a sprint smashes closed wooden doors.", 1, true), "0.5.2 Resolve page: unlock lines read with spaces")
 check(P[5]:find("forced into Berzerker. Strip before that if you want to keep your clothes.", 1, true), "Rage page: Strip before the forced shift")
 check(P[5]:find("See Shifting time for channel rules.", 1, true)
-    and P[6]:find("Body: six seconds on the plateau (45 to 55 Rage), sliding to one second by 20 or 80.", 1, true),
-    "channel curve remains explained on its own page, freeing Rage page space for the moon markers")
+    and P[6]:find("Body: the same for every form and every Rage level: 3 seconds at Resolve 0, 2 at Resolve 6, 1.5 at Resolve 10. Forced changes use the same time.", 1, true),
+    "0.5.10: the flat base time and its Resolve steps are explained on the shifting-time page, freeing Rage page space for the moon markers")
 check(P[5]:find("Every Resist makes the next countdown shorter", 1, true), "Rage page: Resist sentence")
 check(P[8]:find("Strip takes it all off first, Dress puts the same items back", 1, true), "page 6: Strip/Dress read with spaces")
 check(P[8]:find("Any form can dress again", 1, true), "page 6: 0.4.22 wear rule")

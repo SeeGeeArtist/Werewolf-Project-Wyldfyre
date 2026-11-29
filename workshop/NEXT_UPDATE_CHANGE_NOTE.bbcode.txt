@@ -1,0 +1,60 @@
+[h2]The Savagery Update[/h2]
+[i]Requires ZombieBuddy. The Java module was updated, so choose [b]Allow[/b] again if the game asks. Parts of this update have had limited playtesting. Report problems on the Discord.[/i]
+
+[h3]New: Savage Werewolves[/h3]
+Wild werewolves that gave in to the beast now hunt survivors at night, alone or in packs. Solo and multiplayer.
+[list]
+[*]Three kinds: [b]Wolf[/b], [b]Near-Wolf[/b] and the rare two-legged [b]Berserker[/b].
+[*]A warning first: everyone nearby hears a distant howl and reads which way it is coming from. Walk far enough away before the countdown ends and the hunt is cancelled.
+[*]Chance rises on dark, moonlit, misty nights in forests, and after you kill a lot. The default ceiling is 2 percent an hour. Everything is a Sandbox setting, including an off switch.
+[*]A pack that finds you and loses you comes back later, with the same wolves and coats.
+[*]Once a savage is hunting it attacks the nearest living thing: players, zombies and animals. It calls its packmates.
+[*]It looks for a window or door to get at you. The Berserker uses handles and takes planks off by hand. The Wolf and Near-Wolf bash.
+[*]Silver weapons and silver rounds do triple damage. Scattered silver burns them and makes them limp. Butcher the corpse with a sharp knife for Werewolf Meat, a hide and an ear.
+[*]Admins and game managers can spawn packs with a right-click menu, /savage commands, or the Savage Pack Manager panel.
+[/list]
+
+[h3]New: Silver on Doors, Bars, Barricades and Wood[/h3]
+[list]
+[*]Pour finished silver nitrate to coat a door, window bars, a barricade, or a wooden or bone weapon (new craft recipe).
+[*]A bare werewolf hand burns when it opens a coated door, opens coated bars, takes a coated barricade down, or punches one. Gloves stop it.
+[*]Coats on objects have 8 uses and wear off outdoors after 72 in-game hours by default (Sandbox setting).
+[*]Coated doors and barricades add to the silver smell. Savages burn on them too, then keep away.
+[/list]
+
+[h3]New: Frenzy Dream[/h3]
+[list]
+[*]A born Garou who sleeps at 90 Rage or more, a cursed werewolf who sleeps under 60 percent moonlight or more, or any werewolf who sleeps in Berserker form, wakes in a distant spot without clothes, with the zombies around gone, Rage at 0 and a full stomach, tired and uncomfortable.
+[*]It starts when the sleep fast-forward begins, works in a car, and can be turned off in Sandbox.
+[/list]
+
+[h3]Traits and Claws[/h3]
+[list]
+[*]Both werewolf traits now include [b]Keen Hearing[/b]. It replaces Deaf and Hard of Hearing.
+[*]The Cursed Werewolf trait now gives [b]2 points[/b], not 4.
+[*]Near-Human (Glabro) now has the Berserker's one-handed claw swing and scratch sound. Claws only need the primary hand empty.
+[/list]
+
+[h3]Shifting and Cursed Werewolves[/h3]
+[list]
+[*]Every shift now takes 3 seconds base, down to 1.5 seconds at Resolve 10, whatever your Rage. Forced shifts use the same time.
+[*]Cursed werewolves: picking a beast form during the 100-Rage countdown changes you at once. Forced changes cannot be cancelled with Escape or B. The Human button is gone from the cursed panel.
+[*]At Resolve 0 a shift can let out a yell that zombies and players hear.
+[/list]
+
+[h3]Sounds and Interface[/h3]
+[list]
+[*]Beast forms growl and bark instead of making human grunts, coughs and yells. Savages no longer groan like zombies.
+[*]Berserker vault and effort grunts are a mix of its growl, the shift roar and the Near-Wolf growl.
+[*]The Rage panel title shows [b]Moon NN%[/b], fading as the moon falls.
+[*]Name and halo text sit higher over Glabro and Berserker. Resolve level-ups show the right name.
+[/list]
+
+[h3]Fixes and Changes[/h3]
+[list]
+[*]Crinos hits now kill in co-op. The damage bonus was being overwritten.
+[*]Savages no longer spin in place when you turn a corner.
+[*]The Startup panel clears when you continue with a new single-player character.
+[*]The experimental Frenzy state is switched off and hidden.
+[*]New log tools: /garou audio and /garou soundlog.
+[/list]

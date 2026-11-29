@@ -1,0 +1,3 @@
+Play a born Garou or a Cursed Werewolf in Build 42: shapeshifting forms with their own bodies, channelled shifts, situational or moon-driven Rage, Resolve skill progression, fast healing, jaw carry and saddlebags, controller and Steam Deck wheels, solo and multiplayer. Hostile werewolves spawn with a directional warning. Catch or spread lycanthropy through werewolf bites, moonlit tainted water or Selene's pact, and configure plenty of options in Sandbox. Humans get a craftable silver counter-kit.
+
+Requires ZombieBuddy (Workshop 3619862853) with the WTAGarou Java module approved. Full description, credits and permissions below; source and issue tracker: https://github.com/SeeGeeArtist/Werewolf-Project-Wyldfyre

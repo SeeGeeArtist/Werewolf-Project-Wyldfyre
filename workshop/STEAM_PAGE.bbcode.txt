@@ -1,5 +1,5 @@
 [h1]Werewolf: Project Wyldfyre[/h1]
-[i]A Werewolf: The Apocalypse fan mod for Project Zomboid Build 42. Shapeshift as a born Garou, suffer a classic moon-driven werewolf curse, or hunt them with silver.[/i]
+[i]A Werewolf: The Apocalypse fan mod for Project Zomboid Build 42. Shapeshift as a born Garou, suffer a classic moon-driven werewolf curse, or hunt them with silver in multiplayer.[/i]
 
 [b]Requires [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853]ZombieBuddy[/url].[/b] Choose [b]Allow[/b] when prompted for the "Werewolf: Project Wyldfyre" Java module.
 [b][url=https://discord.gg/b2gpX7JSbm]Join the Discord[/url][/b] to follow development and share feedback.
@@ -16,7 +16,7 @@ Run both werewolf styles together in solo or multiplayer, or configure [b]Sandbo
 [*][b]Five Shapeshifting Forms[/b]: Human, Near-Human, towering Berzerker war-form, dire Near-Wolf, and nimble Wolf — with custom bodies, gradual scaling, bloody metamorphosis visuals, jaw carry, saddlebags, and live cosmetic toggles.
 [*][b]Rage, Resolve & Superhuman Healing[/b]: resist forced changes at peak Rage to train [b]Resolve[/b], unlocking Berzerker zombie charges, staggering roars and wooden-door smashing. Heavy beast forms rapidly close wounds and burn out Knox zombie infection.
 [*][b]Silver & Hunter Counterplay[/b]: silver sears werewolf skin on contact and blocks regeneration. Human survivors can craft silver rounds, forged or silver-nitrate-coated blades, scattered doorway traps, and silver smoke bombs.
-[*][b]Built-In Guides, Sandbox & Steam Deck Support[/b]: three tailored in-game guides (Born Werewolf, Cursed Werewolf, and Hunter's Guide via the Rage panel or [code]/garou guide[/code]) plus detailed tooltips cover every mechanic in play. Includes full controller and Steam Deck radial menus.
+[*][b]Built-In Guides, Sandbox & Steam Deck Support[/b]: three tailored in-game guides (Born Werewolf, Cursed Werewolf, and Hunter's Guide via the Rage panel or [b]/garou guide[/b]) plus detailed tooltips cover every mechanic in play. Includes full controller and Steam Deck radial menus.
 [/list]
 
 [h2]Install[/h2]

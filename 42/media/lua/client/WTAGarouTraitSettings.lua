@@ -42,8 +42,10 @@ end
 -- and they stay hidden while that werewolf trait is picked. A bite does the
 -- same for the curse (WTAGarouTraitBundle.lua).
 --   Werewolf (Garou): Slow Healer, Light Eater, Weak, Feeble, Obese, Unfit,
---                     Asthmatic, Illiterate, Very Underweight
---   Cursed Werewolf:  Slow Healer, Light Eater
+--                     Asthmatic, Illiterate, Very Underweight, and (next
+--                     update, they conflict with the free Keen Hearing)
+--                     Deaf and Hard of Hearing
+--   Cursed Werewolf:  Slow Healer, Light Eater, Deaf, Hard of Hearing
 -- Matched by the CharacterTrait constant when the game has one, otherwise by
 -- the script id ("base:obese"), so a missing constant cannot break the screen.
 local REPLACED = {
@@ -52,8 +54,10 @@ local REPLACED = {
         {"WEAK", "base:weak"}, {"FEEBLE", "base:feeble"}, {"OBESE", "base:obese"},
         {"UNFIT", "base:unfit"}, {"ASTHMATIC", "base:asthmatic"},
         {"ILLITERATE", "base:illiterate"}, {"VERY_UNDERWEIGHT", "base:very underweight"},
+        {"DEAF", "base:deaf"}, {"HARD_OF_HEARING", "base:hardofhearing"},
     },
-    cursed = { {"SLOW_HEALER", "base:slowhealer"}, {"LIGHT_EATER", "base:lighteater"} },
+    cursed = { {"SLOW_HEALER", "base:slowhealer"}, {"LIGHT_EATER", "base:lighteater"},
+        {"DEAF", "base:deaf"}, {"HARD_OF_HEARING", "base:hardofhearing"} },
 }
 
 local function same(t, entry)

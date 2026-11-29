@@ -13,7 +13,7 @@ getTimestamp=function() return now end
 getTimestampMs=function() return nowMs end
 local playedSounds={}
 Events={}
-for _,name in ipairs({"OnPlayerUpdate","OnFillWorldObjectContextMenu","OnPlayerDeath","OnClientCommand"}) do
+for _,name in ipairs({"OnPlayerUpdate","OnFillWorldObjectContextMenu","OnPlayerDeath","OnClientCommand","OnCreatePlayer"}) do
     Events[name]={Add=function(fn) Events[name].fn=fn end}
 end
 local function player(id,num)
@@ -41,6 +41,11 @@ function ISCollapsableWindow:initialise() self:createChildren() end
 function ISCollapsableWindow:addToUIManager() self.visible=true end
 function ISCollapsableWindow:addChild(child) self.children[#self.children+1]=child end
 function ISCollapsableWindow:close() self.visible=false end
+function ISCollapsableWindow:setVisible(v) self.visible=v end
+function ISCollapsableWindow:removeFromUIManager() self.removed=true end
+function ISCollapsableWindow:prerender() self.drew=true end
+function ISCollapsableWindow:drawText() end
+UIFont=UIFont or {Small=1}
 ISButton={}
 function ISButton:new(x,y,w,h,label,target,fn)
     return {label=label,target=target,onclick=fn,
@@ -118,6 +123,7 @@ for _,button in ipairs(missing.coatButtons) do
     check(button.enable==false and button.tooltip,"missing asset disables "..button.coat)
 end
 getTexture=function() return {} end
+local realOpen=WTAGarou.WolfCoat.open
 WTAGarou.WolfCoat.open=function(p) opened[p]=(opened[p] or 0)+1 end
 local tick=Events.OnPlayerUpdate.fn
 tick(a); tick(a)
@@ -412,4 +418,53 @@ end
 check(io.open(root.."/common/media/textures/WTAGarou/CrinosLegsMasks/Crotch.png","rb")==nil,"0.4.90: no third-party mask set ships")
 check(WTAGarou.ValidWolfCoat("default") and WTAGarou.ValidWolfCoat("blonde")
     and not WTAGarou.ValidWolfCoat({}) and not WTAGarou.ValidWolfCoat("invalid"),"allowlist")
+-- Next update: single player "Continue with a new character" reuses slot 0.
+-- The dead character's Startup panel must be removed, and the new character
+-- must get a fresh prompt built from its own data.
+do
+    local C=WTAGarou.WolfCoat
+    C.open=realOpen
+    WTAGarou.HasGarouTrait=function(p) return p.garou end
+    WTAGarou.IsCursed=WTAGarou.IsCursed or function() return false end
+    local old=player(61,0); old.data={}; old.garou=true
+    getSpecificPlayer=function(n) return ({[0]=old,[1]=b})[n] end
+    C.open(old)
+    local oldWin=C.windowFor(old)
+    check(oldWin and oldWin.visible,"old character panel open")
+    -- death path: panel destroyed (removed, not just hidden), flags dropped
+    old.dead=true
+    Events.OnPlayerDeath.fn(old)
+    check(C.windowFor(old)==nil and oldWin.removed==true and oldWin.visible==false,"death removes the panel and drops it")
+    -- new character in the same slot
+    local new=player(62,0); new.garou=true
+    getSpecificPlayer=function(n) return ({[0]=new,[1]=b})[n] end
+    Events.OnCreatePlayer.fn(0,new)
+    local opened2=0
+    C.open=function(p) opened2=opened2+1; return realOpen(p) end
+    Events.OnPlayerUpdate.fn(new); Events.OnPlayerUpdate.fn(new)
+    check(opened2==1,"new character is prompted once from a clean state")
+    check(C.windowFor(new),"new character has its own panel")
+    check(C.windowFor(old)==nil,"old character still has no panel")
+    -- a panel left behind for a replaced character is swept, even with no death event
+    local ghost=player(63,0); ghost.garou=true
+    getSpecificPlayer=function(n) return ({[0]=ghost,[1]=b})[n] end
+    C.open=realOpen
+    C.open(ghost)
+    local gw=C.windowFor(ghost)
+    check(gw and gw.visible,"ghost panel shown")
+    local replacement=player(64,0); replacement.garou=true
+    getSpecificPlayer=function(n) return ({[0]=replacement,[1]=b})[n] end
+    gw:prerender()
+    check(gw.visible==false and gw.stale==true,"panel of a replaced character hides itself and does not draw")
+    Events.OnPlayerUpdate.fn(replacement)
+    check(gw.removed==true and C.windowFor(ghost)==nil,"stale panel is removed on the next update")
+    -- a live character's panel is untouched by the sweep
+    local live=C.windowFor(replacement)
+    C.open(replacement)
+    live=C.windowFor(replacement)
+    Events.OnPlayerUpdate.fn(replacement)
+    check(live and live.removed~=true and live.visible==true,"live character's panel survives the sweep")
+    live:prerender()
+    check(live.drew==true,"live panel still draws")
+end
 print("PASS: "..checks.." wolf coat persistence/routing/authorization assertions.")

@@ -42,6 +42,7 @@ local function showWerewolfUI(player)
 end
 local prompted = setmetatable({}, {__mode="k"})
 local windows = setmetatable({}, {__mode="k"})
+local windowStale
 local ready = setmetatable({}, {__mode="k"})
 local requested = setmetatable({}, {__mode="k"})
 WTAGarouCoatWindow = ISCollapsableWindow:derive("WTAGarouCoatWindow")
@@ -260,6 +261,12 @@ function WTAGarouCoatWindow:refreshLock()
     end
 end
 function WTAGarouCoatWindow:prerender()
+    -- Next update: a panel whose character died or was replaced never draws.
+    if self.destroyed or windowStale(self) then
+        if self.setVisible then self:setVisible(false) end
+        self.stale=true
+        return
+    end
     ISCollapsableWindow.prerender(self)
     if self.cursed then
         if self.locked then
@@ -521,6 +528,7 @@ function Coat.receive(args, recipient)
 end
 Events.OnPlayerUpdate.Add(function(player)
     if player.isLocalPlayer and not player:isLocalPlayer() then return end
+    if not player:isDead() then Coat.sweepStale() end
     if prompted[player] or player:isDead() or not showWerewolfUI(player) then return end
     if not WTAGarou.Net.IsSinglePlayer() and not ready[player] then
         local now=getTimestamp()
@@ -546,7 +554,50 @@ function WTAGarouCoatWindow:close()
     if windows[self.player]==self then windows[self.player]=nil end
     ISCollapsableWindow.close(self)
 end
-Events.OnPlayerDeath.Add(function(player)
-    if windows[player] then windows[player]:close(); windows[player]=nil end
+-- Next update: the Startup panel must not outlive its character. A new
+-- character in single player ("Continue with a new character") reuses slot 0,
+-- so the old panel (and its staged Origin/coat/baseline picks) could be
+-- carried onto the next character. close() only hides the window; these
+-- helpers remove it and drop every per-character flag.
+windowStale=function(w)
+    local p=w and w.player
+    if not p then return true end
+    if p:isDead() then return true end
+    local cur=getSpecificPlayer and getSpecificPlayer(p:getPlayerNum()) or nil
+    return cur~=nil and cur~=p
+end
+function Coat.destroy(w)
+    if not w then return end
+    if w.modal and w.modal.removeFromUIManager then pcall(w.modal.removeFromUIManager,w.modal) end
+    w.modal=nil
+    if windows[w.player]==w then windows[w.player]=nil end
+    w.destroyed=true
+    if w.setVisible then w:setVisible(false) end
+    if w.removeFromUIManager then w:removeFromUIManager() end
+end
+function Coat.windowFor(player) return windows[player] end
+function Coat.forgetPlayer(player)
     ready[player]=nil; requested[player]=nil; prompted[player]=nil; lastCosmeticWhoosh[player]=nil
+end
+-- Remove every panel that belongs to a dead or replaced character.
+function Coat.sweepStale()
+    for _,w in pairs(windows) do
+        if windowStale(w) then Coat.destroy(w) end
+    end
+end
+Events.OnPlayerDeath.Add(function(player)
+    if windows[player] then Coat.destroy(windows[player]) end
+    Coat.forgetPlayer(player)
 end)
+-- The new character starts clean: no leftover panel from the old one, and the
+-- Startup prompt is evaluated again from the new character's own data.
+if Events.OnCreatePlayer then Events.OnCreatePlayer.Add(function(_index,player)
+    if not player then return end
+    Coat.sweepStale()
+    local num=player.getPlayerNum and player:getPlayerNum() or nil
+    for _,w in pairs(windows) do
+        if w.player~=player and w.player.getPlayerNum and w.player:getPlayerNum()==num then Coat.destroy(w) end
+    end
+    if windows[player] and windows[player].player~=player then Coat.destroy(windows[player]) end
+    Coat.forgetPlayer(player)
+end) end

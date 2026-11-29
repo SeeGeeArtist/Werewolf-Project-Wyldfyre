@@ -147,6 +147,13 @@ local function onPlayerGetDamage(player, damageType, damage)
     local cooldown = (WTAGarou.WolfSounds and WTAGarou.WolfSounds.PAIN_COOLDOWN) or 0.8
     local last = lastPain[player]
     if last and now - last < cooldown then return end
+    -- The Java side also voices pain (the engine's own hurt grunt becomes the
+    -- beast sound). They share one gate so a hit makes one sound, not two.
+    local J = WTAGarouJava
+    if J and J.claimPain then
+        local okClaim, allowed = pcall(J.claimPain, player)
+        if okClaim and allowed == false then lastPain[player] = now; return end
+    end
     lastPain[player] = now
     trace(player, "pain sound: "..tostring(damageType))
     play(player, WTAGarou.WolfSounds.forForm and WTAGarou.WolfSounds.forForm(form, "pain")

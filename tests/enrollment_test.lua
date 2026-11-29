@@ -14,7 +14,7 @@ Events = setmetatable({}, {__index = function(t, key)
     t[key] = event; return event
 end})
 CharacterTrait = {FAST_HEALER="fast", HEARTY_APPETITE="hungry", NIGHT_VISION="eyes",
-    SLOW_HEALER="slow", LIGHT_EATER="light"}
+    SLOW_HEALER="slow", LIGHT_EATER="light", KEEN_HEARING="keen", DEAF="deaf", HARD_OF_HEARING="hoh"}
 WTAGarouTraits = {Garou="garou", Cursed="cursed"}
 local players = {}
 local function actor(n, id, data)
@@ -59,12 +59,13 @@ local function bundle(p)
         and not p:hasTrait("slow") and not p:hasTrait("light")
 end
 local p = actor(0, 11)
-p.traits = {slow=true, light=true, weak=true}
+p.traits = {slow=true, light=true, weak=true, deaf=true}
 check(B.apply(p, false) and bundle(p), "full grant replaces only direct conflicts")
 check(p.traits.weak, "unrelated creation exclusions are preserved on a played character")
-check(p.boostCalls == 6, "only six membership deltas update XP modifiers")
+check(p:hasTrait("keen") and not p:hasTrait("deaf") and not p:hasTrait("hoh"), "Keen Hearing is granted and Deaf is replaced")
+check(p.boostCalls == 8, "only the eight membership deltas update XP modifiers")
 local ok, changed = B.apply(p, false)
-check(ok and not changed and p.boostCalls == 6, "duplicate grants cannot stack modifiers")
+check(ok and not changed and p.boostCalls == 8, "duplicate grants cannot stack modifiers")
 check(B.apply(p, true) and not p:hasTrait("garou") and p:hasTrait("eyes"), "remove keeps companions")
 local calls = p.boostCalls
 B.apply(p, true)
@@ -82,6 +83,13 @@ local eyes = CharacterTrait.NIGHT_VISION
 CharacterTrait.NIGHT_VISION = nil
 check(not B.apply(p, false) and not p:hasTrait("garou"), "missing registry preflight changes nothing")
 CharacterTrait.NIGHT_VISION = eyes
+-- A build without the hearing constants still grants the rest of the bundle.
+local keenK, deafK, hohK = CharacterTrait.KEEN_HEARING, CharacterTrait.DEAF, CharacterTrait.HARD_OF_HEARING
+CharacterTrait.KEEN_HEARING, CharacterTrait.DEAF, CharacterTrait.HARD_OF_HEARING = nil, nil, nil
+local noEars = actor(0, 13)
+check(B.apply(noEars, false) and noEars:hasTrait("garou") and noEars:hasTrait("eyes") and not noEars:hasTrait("keen"),
+    "missing hearing constants are skipped, the rest of the bundle still grants")
+CharacterTrait.KEEN_HEARING, CharacterTrait.DEAF, CharacterTrait.HARD_OF_HEARING = keenK, deafK, hohK
 
 local replies = {}
 N.RegisterClientHandler(function(_, cmd, args, owner)

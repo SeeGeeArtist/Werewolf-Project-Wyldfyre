@@ -239,8 +239,8 @@ local theurge = {auspice="Theurge", auspiceLocked=true, moonExposure=1, form="Ho
 theurge.rage = WTAGarou.EffectiveBaselineRage(theurge)
 local allowed, reason, info = WTAGarou.ShiftAdmission(theurge, "Crinos", 0)
 check(theurge.rage == 55 and allowed and info.bufferSeconds == 0, "Theurge at 55: no buffer penalty at Resolve 0")
-close(WTAGarou.ShiftSeconds(theurge, "Crinos", {exposure=1, resolveLevel=0}), 0.75,
-    "Theurge still channels: 1 s snap reduced 25 percent at full exposure")
+close(WTAGarou.ShiftSeconds(theurge, "Crinos", {exposure=1, resolveLevel=0}), 2.25,
+    "Theurge still channels: 3 s base reduced 25 percent at full exposure")
 theurge.rage = 40
 check(not WTAGarou.ShiftAdmission(theurge, "Crinos", 0), "moon target alone does not grant current Rage or admission")
 local ragabash = {auspice="Ragabash", auspiceLocked=true, moonExposure=1, form="Homid", trueForm="Homid"}
@@ -252,6 +252,6 @@ end
 allowed, reason, info = WTAGarou.ShiftAdmission(ragabash, "Crinos", 4)
 check(allowed and info.shortfall == 10 and info.width == 10 and info.bufferSeconds == 6,
     "Ragabash at 45 needs Resolve 4: ten-point window, six-second penalty")
-close(WTAGarou.ShiftSeconds(ragabash, "Crinos", {exposure=1, resolveLevel=4}), 6.75,
-    "Ragabash total is 0.75 s body plus six-second penalty, not six seconds total")
+close(WTAGarou.ShiftSeconds(ragabash, "Crinos", {exposure=1, resolveLevel=4}), 7.7475,
+    "Ragabash total is the Resolve 4 body (1.33 s x 0.75) plus six-second penalty, not six seconds total")
 print("PASS: "..checks.." moon exposure / baseline assertions.")

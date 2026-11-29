@@ -300,10 +300,12 @@ function R.text.main(cursed)
         return "Your hold against the curse. Train it by resisting the forced change at 100 Rage;"
             .. " every third resist in a row gives the most XP. Every werewolf starts with the Crinos zombie charge:"
             .. " sprinting knocks down the first " .. tostring((R.CROWD_CHARGE_LIMIT or {})[0] or 3) .. " zombies you run into."
+            .. " Forced changes channel for " .. string.format("%g", WTAGarou.ShiftBaseSeconds(0)) .. " s at level 0 and get quicker with every level."
     end
     return "Your control over the Rage. Train it by shifting or by resisting the forced change at 100 Rage;"
         .. " every third resist in a row gives the most XP. Every werewolf starts with the Crinos zombie charge:"
         .. " sprinting knocks down the first " .. tostring((R.CROWD_CHARGE_LIMIT or {})[0] or 3) .. " zombies you run into."
+        .. " Shifts channel for " .. string.format("%g", WTAGarou.ShiftBaseSeconds(0)) .. " s at level 0 and get quicker with every level."
 end
 
 local function changesAt(level)
@@ -339,6 +341,7 @@ function R.text.level(level, cursed)
             string.format("Each resist takes %.1f s off the next countdown.", WTAGarou.ResolveResistStep(level)),
             string.format("Beast forms drain Rage %d percent faster, so the curse lets go sooner.",
                 math.floor(level * drainBonus * 100 + 0.5)),  -- no bare percent sign
+            string.format("Forced changes channel for %g s.", WTAGarou.ShiftBaseSeconds(level)),
         }
     else
         local width = WTAGarou.ShiftBufferWidth(level)
@@ -350,6 +353,7 @@ function R.text.level(level, cursed)
                 width, entry, lock + width, lockB + width),
             string.format("Each resist takes %.1f s off the next countdown.", WTAGarou.ResolveResistStep(level)),
             string.format("Rage settles back to baseline %d percent faster.", math.floor(level * (R.BASELINE_PULL_BONUS_PER_LEVEL or 0) * 100 + 0.5)),  -- 0.5.5: no bare percent sign; the Translator formats IGUI text
+            string.format("Shifts channel for %g s.", WTAGarou.ShiftBaseSeconds(level)),
         }
     end
     for _, l in ipairs(changesAt(level)) do lines[#lines + 1] = l end

@@ -152,10 +152,14 @@ check(WTAGarou.IsBulkForm("Crinos") and WTAGarou.IsBulkForm("Hispo") and not WTA
 check(WTAGarou.VehicleShift.damageFor("Crinos") == 38 and WTAGarou.VehicleShift.damageFor("Crinos", true) == 75
     and WTAGarou.VehicleShift.damageFor("Hispo") == 25 and WTAGarou.VehicleShift.damageFor("Glabro") == 0, "vehicle part damage follows the clothing fractions of a 100-condition part (Glabro free since 0.4.82)")
 check(WTAGarou.VehicleShift.SMASH_CHANCE == 0.02, "two percent window smash")
-close(WTAGarou.ComputeTransformSeconds(0, "Crinos"), 1.0, "Crinos channel is 1 s at 0 rage")
-close(WTAGarou.ComputeTransformSeconds(100, "Crinos"), 1.0, "Crinos channel is 1 s at 100 rage")
--- 0.4.61: plateau around the middle, one-second shifts near either end.
+close(WTAGarou.ComputeTransformSeconds(0, "Crinos"), 3.0, "0.5.10: Crinos channel is the 3 s base at 0 rage")
+close(WTAGarou.ComputeTransformSeconds(100, "Crinos"), 3.0, "0.5.10: Crinos channel is the 3 s base at 100 rage")
+-- 0.5.10: the 0.4.61 gradient is off; with it switched back on it behaves as before from a 6 s base.
 local C = WTAGarou.ComputeTransformSeconds
+do
+local T0, R0 = WTAGarou.TransformTime, WTAGarou.Resolve
+T0.GRADIENT, T0.CRINOS_SNAP = true, true
+local saved = R0.SHIFT_SECONDS[0]; R0.SHIFT_SECONDS[0] = 6.0
 close(C(50, "Hispo"), 6.0, "non-Crinos: 6 s at the middle of the bar")
 close(C(45, "Lupus"), 6.0, "45 Rage is still on the plateau")
 close(C(55, "Glabro"), 6.0, "55 Rage is still on the plateau")
@@ -173,6 +177,9 @@ close(C(120, "Hispo"), 1.0, "rage above 100 clamps")
 close(C(nil, "Hispo"), 1.0, "nil rage treated as 0")
 close(C(0, "Crinos"), 1.0, "Crinos stays its fixed snap regardless of the curve")
 close(C(50, "Crinos"), 1.0, "Crinos at 50 is still 1 s")
+T0.GRADIENT, T0.CRINOS_SNAP = false, false; R0.SHIFT_SECONDS[0] = saved
+for _, r in ipairs({ 0, 20, 32.5, 50, 80, 100 }) do close(C(r, "Hispo"), 3.0, "gradient off: flat 3 s at " .. r) end
+end
 check(WTAGarou.TransformTime.MIN == nil and WTAGarou.TransformTime.MAX == nil, "old 10 -> 2 ramp constants are gone")
 -- 0.4.45: the howl / contentment target is the per-character baseline: 50
 -- until the auspice is locked, then 30/40/50/60/70.
@@ -411,12 +418,13 @@ d.rage = 1.5; tick(0.5)
 check(d.form == "Crinos" and d.depletedSince == nil, "Rage climbing back over the line clears the hold")
 d.rage = 0.5; tick(0.5); d.rage = 0.5; tick(1.0); d.rage = 0.5
 tick(1.0)
-check(WTAGarou.Rage.DEPLETED_SHIFT_SECONDS == 2, "0.5.8: born Garou depleted revert defaults to 2 s")
+check(WTAGarou.Rage.DEPLETED_SHIFT_SECONDS == nil and WTAGarou.Rage.FORCE_CRINOS_CHANNEL == nil and WTAGarou.Cursed.SHIFT_SECONDS == nil,
+    "0.5.10: forced channels have no private length; they use the Resolve base time")
 check(d.form == "Crinos" and d.pendingForm == "Homid" and d.pendingForced and d.rage == 0,
     "0.5.8: Crinos below 1 Rage for DEPLETED_HOLD_S reserves a 2 s return to Homid")
 check(lastOf("TransformAccepted") and lastOf("TransformAccepted").reason == "rage_depleted"
-    and lastOf("TransformAccepted").seconds == 2 and lastOf("TransformAccepted").forced == true,
-    "TransformAccepted sent with 2 s channel and rage_depleted reason")
+    and lastOf("TransformAccepted").seconds == 3 and lastOf("TransformAccepted").forced == true,
+    "TransformAccepted sent with 3 s channel and rage_depleted reason")
 check(lastOf("TransformAccepted").previousForm == "Crinos", "previous form reported")
 d.pendingExpiresAt = getTimestamp() + 10
 WTAGarou.HandleClientCommand("WTAGarou", "TransformConfirm", p, { form = "Homid" })
@@ -437,7 +445,7 @@ check(d.form == "Glabro" and not lastOf("TransformAccepted") and not lastOf("Tra
     "a fresh shift that lands on 0 holds while Rage climbs back over 1 inside the buffer")
 d.form = "Glabro"; d.rage = 0; d.formChangedAt = WTAGarou.NowSeconds(); sent = {}
 tick(1.0); tick(1.0); check(d.form == "Glabro" and not d.pendingForm, "...and still holds at 2 s"); tick(1.0)
-check(d.pendingForm == "Homid" and lastOf("TransformAccepted") and lastOf("TransformAccepted").seconds == 2,
+check(d.pendingForm == "Homid" and lastOf("TransformAccepted") and lastOf("TransformAccepted").seconds == 3,
     "...but starts the 2 s revert channel once the buffer passes with Rage still dry")
 d.pendingExpiresAt = getTimestamp() + 10
 WTAGarou.HandleClientCommand("WTAGarou", "TransformConfirm", p, { form = "Homid" })
@@ -455,7 +463,7 @@ for _,form in ipairs({"Glabro","Crinos","Hispo","Lupus"}) do
     d.form=form; d.rage=0; d.formChangedAt=0; sent={}; p.moodles={PANIC=4}
     dry(3)
     check(d.form=="Homid" and d.rage==0,"zero Rage forces Homid before moodle gains: "..form)
-    check(lastOf("TransformAccepted").previousForm==form and lastOf("TransformAccepted").seconds==2,"2 s return message preserves previous "..form)
+    check(lastOf("TransformAccepted").previousForm==form and lastOf("TransformAccepted").seconds==3,"3 s return message preserves previous "..form)
 end
 p.moodles={}; sent={}; tick(1)
 check(not lastOf("TransformAccepted") and not lastOf("TransformForced"),"zero Rage Homid does not repeatedly force itself")
@@ -501,7 +509,7 @@ check(not lastOf("CrinosCountdownCancelled"), "97 Rage keeps the countdown runni
 for _ = 1, 9 do tick(1.0) end
 local accepted = lastOf("TransformAccepted")
 check(accepted and accepted.form == "Crinos" and accepted.forced == true, "forced Crinos reservation sent after 10 s")
-close(accepted.seconds, 0.25, "forced channel is 250 ms")
+close(accepted.seconds, 3.0, "0.5.10: forced channel is the 3 s base at Resolve 0")
 check(d.pendingForm == "Crinos" and d.pendingForced, "server holds a forced reservation")
 -- A stale cancel from the replaced voluntary channel must not drop it.
 check(WTAGarou.HandleClientCommand ~= nil, "server exposes its client-command handler for tests")
@@ -605,6 +613,31 @@ for _ = 1, 40 do tick(1.0); if d.rage < 95 then break end end
 check(d.rage < 95 and d.resists == 0 and d.resistRestUntil == nil, "...and leaves the frenzy band inside the hidden rest, ending the cycle")
 d.crinosCountdownAt = nil; d.resistRestUntil = nil; d.resists = 0
 
+-- 0.5.10: forced changes use the Resolve base time too: no buffer, no moon, no gradient.
+do
+    local realLevel = WTAGarou.ResolveLevelOf
+    for _, case in ipairs({ { 0, 3.0 }, { 3, 2.5 }, { 6, 2.0 }, { 10, 1.5 } }) do
+        WTAGarou.ResolveLevelOf = function() return case[1] end
+        d.form = "Homid"; d.rage = 100; d.pendingForm, d.pendingFrom, d.pendingCost, d.pendingForced = nil, nil, nil, nil
+        d.crinosCountdownAt = WTAGarou.NowSeconds() - 100; d.crinosCountdownSeconds = 10; d.resists = 0; d.resistRestUntil = nil
+        sent = {}; p.moodles = {}; tick(0.5)
+        local a = lastOf("TransformAccepted")
+        check(a and a.forced == true and a.form == "Crinos", "forced Crinos at Resolve " .. case[1] .. " starts")
+        close(a.seconds, case[2], "forced Crinos channel at Resolve " .. case[1])
+        check(a.buffer == nil and a.moon == nil, "forced channel carries no buffer or moon")
+        d.pendingForm, d.pendingFrom, d.pendingCost, d.pendingForced = nil, nil, nil, nil
+        -- the 0-Rage return
+        d.form = "Crinos"; d.rage = 0; d.depletedSince = nil; d.formChangedAt = 0; d.isFrenzied = false; sent = {}; p.moodles = {}
+        tick(0.5); d.rage = 0; tick(1.0); d.rage = 0; tick(1.0); d.rage = 0; tick(1.0)
+        a = lastOf("TransformAccepted")
+        check(a and a.forced == true and a.reason == "rage_depleted", "0-Rage return at Resolve " .. case[1] .. " is a forced channel")
+        close(a.seconds, case[2], "0-Rage return channel at Resolve " .. case[1])
+        d.pendingForm, d.pendingFrom, d.pendingCost, d.pendingForced = nil, nil, nil, nil
+    end
+    WTAGarou.ResolveLevelOf = realLevel
+    d.form = "Homid"; d.rage = 50; d.depletedSince = nil; d.crinosCountdownAt = nil; d.formChangedAt = 0
+end
+
 -- ----------------------------------------------- voluntary Crinos gate ----
 -- 0.5.0: the entry floor (55) carries a six-point buffer: 49..54 may start
 -- (one extra second per missing point), 48 may not.
@@ -615,14 +648,14 @@ check(lastOf("TransformDenied").shortfall == 7 and lastOf("TransformDenied").wid
 d.rage = 54; sent = {}
 WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Crinos" })
 check(lastOf("TransformAccepted") and lastOf("TransformAccepted").form == "Crinos", "0.5.0: 54 Rage starts Crinos through the buffer")
-close(lastOf("TransformAccepted").seconds, 2.0, "54 Rage: 1 s snap + 1 s buffer")
+close(lastOf("TransformAccepted").seconds, 4.0, "54 Rage: 3 s base + 1 s buffer")
 check(lastOf("TransformAccepted").buffer == 1 and lastOf("TransformAccepted").shortfall == 1, "accepted packet carries the buffer seconds")
 WTAGarou.HandleClientCommand("WTAGarou", "TransformCancel", p, { form = "Crinos" })
 d.rage = 55; sent = {}
 WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Crinos" })
 local acc = lastOf("TransformAccepted")
 check(acc and acc.form == "Crinos" and not acc.forced, "55 Rage starts a voluntary Crinos shift (0.4.13)")
-close(acc.seconds, 1.0, "voluntary Crinos channel is 1 s")
+close(acc.seconds, 3.0, "voluntary Crinos channel is the 3 s base")
 WTAGarou.HandleClientCommand("WTAGarou", "TransformConfirm", p, { form = "Crinos" })
 check(lastOf("TransformCompleted") and lastOf("TransformCompleted").forced == false, "voluntary completion carries forced=false")
 check(d.form == "Crinos", "voluntary Crinos applied")
@@ -639,11 +672,11 @@ check(d.form == "Crinos" and not d.pendingForm, "locked request reserves nothing
 d.rage = 80; sent = {}
 WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Homid" })
 check(lastOf("TransformAccepted") and lastOf("TransformAccepted").form == "Homid", "0.5.0: Crinos at 80 may shift out through the buffer")
-close(lastOf("TransformAccepted").seconds, 1.0 + 5.0, "80 Rage out of Crinos: 1 s (fast end of the curve) + 5 s buffer")
+close(lastOf("TransformAccepted").seconds, 3.0 + 5.0, "80 Rage out of Crinos: 3 s base + 5 s buffer")
 WTAGarou.HandleClientCommand("WTAGarou", "TransformCancel", p, { form = "Homid" })
 d.rage = 81; sent = {}
 WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Homid" })
-close(lastOf("TransformAccepted").seconds, 7.0, "81 Rage out of Crinos: 1 s + the full 6 s buffer")
+close(lastOf("TransformAccepted").seconds, 9.0, "81 Rage out of Crinos: 3 s base + the full 6 s buffer")
 WTAGarou.HandleClientCommand("WTAGarou", "TransformCancel", p, { form = "Homid" })
 d.rage = 75; sent = {}
 WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Homid" })
@@ -656,7 +689,8 @@ check(lastOf("TransformDenied") and lastOf("TransformDenied").reason == "crinos_
 d.rage = 61; sent = {}
 WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Glabro" })
 check(lastOf("TransformAccepted") and lastOf("TransformAccepted").form == "Glabro", "0.5.0: Berzerker at 61 leaves Crinos through the buffer")
-close(lastOf("TransformAccepted").seconds, WTAGarou.ComputeTransformSeconds(61, "Glabro") + 6, "61 Rage Berzerker exit: curve (dist 11 from 50) + 6 s buffer")
+close(lastOf("TransformAccepted").seconds, WTAGarou.ComputeTransformSeconds(61, "Glabro") + 6, "61 Rage Berzerker exit: base + 6 s buffer")
+close(lastOf("TransformAccepted").seconds, 9.0, "...which is 3 s + 6 s")
 WTAGarou.HandleClientCommand("WTAGarou", "TransformCancel", p, { form = "Glabro" })
 d.rage = 55; sent = {}
 WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Glabro" })
@@ -679,7 +713,7 @@ d.rage = 30; p.moodles = {}; starve(); sent = {}; tick(2.0)
 close(d.rage, 29 + 0.32, "Berserker Crinos burns 0.5/s (30 -> 29 over 2 s, +0.16/s hunger and thirst)", 0.05)
 d.rage = 0.5; d.formChangedAt = 0; sent = {}; dry(3)
 check(d.form == "Glabro" and lastOf("TransformAccepted") and lastOf("TransformAccepted").form == "Glabro"
-    and lastOf("TransformAccepted").seconds == 2, "Berserker depleted Crinos channels 2 s back to Near-Human")
+    and lastOf("TransformAccepted").seconds == 3, "Berserker depleted Crinos channels 3 s back to Near-Human")
 sent = {}; tick(1)
 check(d.form == "Glabro" and not lastOf("TransformAccepted") and not lastOf("TransformForced"), "Berserker Glabro is stable at zero Rage")
 d.form = "Hispo"; d.rage = 0; d.formChangedAt = 0; sent = {}; dry(3)

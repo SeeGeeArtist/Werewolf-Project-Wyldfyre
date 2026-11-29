@@ -32,9 +32,9 @@ function E.answer(player, accept, kind)
     WTAGarou.Net.ToServer(player, "AnswerWerewolfOffer", {accept = accept == true, kind = s.kind})
 end
 E.TEXT = {
-    garou = "Add Werewolf, Cat's Eyes, Fast Healer,\nand Hearty Appetite to this character?\n"
+    garou = "Add Werewolf, Cat's Eyes, Fast Healer,\nKeen Hearing and Hearty Appetite to this character?\n"
         .. "No trait points required.\n"
-        .. "Replaces Slow Healer and Light Eater if present.\n",
+        .. "Replaces Slow Healer, Light Eater, Deaf and Hard of Hearing if present.\n",
     cursed = "Add Cursed Werewolf to this character?\n"
         .. "Moonlight builds your Rage and full Rage forces the change.\n"
         .. "No trait points given or taken.\n",
@@ -178,9 +178,9 @@ function E.receive(player, args)
     if args.decision then d.werewolfOfferDecision = args.decision end
     s.done, s.pending = true, nil
     if status == "accepted" and args.kind == "cursed" then
-        notify(player, "Cursed Werewolf, Cat's Eyes, Fast Healer and Hearty Appetite granted.")
+        notify(player, "Cursed Werewolf, Cat's Eyes, Fast Healer, Keen Hearing and Hearty Appetite granted.")
     elseif status == "accepted" then
-        notify(player, "Werewolf, Cat's Eyes, Fast Healer and Hearty Appetite granted.")
+        notify(player, "Werewolf, Cat's Eyes, Fast Healer, Keen Hearing and Hearty Appetite granted.")
         -- Existing HUD/Startup hooks now see a native Garou. In MP Startup
         -- requests the authoritative locked identity before opening.
     elseif status == "removed" then

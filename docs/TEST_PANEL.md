@@ -41,6 +41,7 @@ bypass the server. Secondary split-screen characters are not supported.
   panic trace or stop it early. Detailed samples remain in `console.txt`.
 - **Grant Garou:** add the trait for a non-Garou test character.
 - **Reset HUD:** use the existing main-HUD position reset.
+- **Savage pack manager:** opens the separate Savage Pack Manager window (spawn savage werewolf packs, start howl countdowns, clear them). The same window opens with `/savage panel`. See SAVAGE_WEREWOLF.md, Game manager tools.
 
 The top of the panel shows current form, Rage, configured scale, trait,
 requested wolf toggle, Java API presence and channel state. A requested

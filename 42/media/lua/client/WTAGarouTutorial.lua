@@ -123,8 +123,10 @@ function T.buildPages()
                .. "for as long as" .. kw("Rage", "rage") .. "stays over 95. Calm down or give in." },
         { title = "Shifting time",
           body  = B .. " How long a shift channels, in order: <LINE>"
-               .. kw("Body:", "lore") .. "six seconds on the plateau (45 to 55" .. kw("Rage),", "rage")
-               .. "sliding to one second by 20 or 80." .. kw(crinos, "war") .. "is always a one-second snap in. <LINE>"
+               .. kw("Body:", "lore") .. "the same for every form and every" .. kw("Rage", "rage") .. "level: "
+               .. string.format("%g", WTAGarou.ShiftBaseSeconds(0)) .. " seconds at Resolve 0, "
+               .. string.format("%g", WTAGarou.ShiftBaseSeconds(6)) .. " at Resolve 6, "
+               .. string.format("%g", WTAGarou.ShiftBaseSeconds(10)) .. " at Resolve 10. Forced changes use the same time. <LINE>"
                .. kw("Moon:", "lore") .. "cuts body time up to 25% at night, half that by day. Cloud and fog weaken it. "
                .. "Unroofed outside or beside an exterior open door, empty doorway or uncovered window counts. "
                .. "Roofed porches block it; so does being deeper indoors. <LINE>"
@@ -141,7 +143,7 @@ function T.buildPages()
                .. kw("From the start:", "lore") .. "the" .. kw(crinos, "war") .. "sprint knocks down the first three zombies in its way (four at lvl5, five at lvl8). <LINE>"
                .. kw("Level 1:", "lore") .. "the Q roar staggers nearby zombies; it hits harder at lvl6 and lvl10. <LINE>"
                .. kw("Level 2:", "lore") .. "a sprint smashes closed wooden doors. <LINE>"
-               .. kw("Every level:", "lore") .. "the" .. kw(crinos, "war") .. "Rage buffer widens by one point. <LINE> <LINE> "
+               .. kw("Every level:", "lore") .. "the" .. kw(crinos, "war") .. "Rage buffer widens by one point, and every shift channels a little faster. <LINE> <LINE> "
                .. "Characters from before this update start at 0 and earn these back." },
         { title = "Clothes, Strip and Dress",
           body  = B .. " Beast forms tear whatever you wear." .. kw("Strip", "action") .. "takes it all off first,"
@@ -222,7 +224,7 @@ function T.buildCursedPages()
     end
     -- 0.5.5: human-form descent and the static change time.
     local D = C.DESCENT or {}
-    local shiftSeconds = C.SHIFT_SECONDS or 2
+    local shiftSeconds = WTAGarou.ShiftBaseSeconds(0)
     local descentText
     if C.DESCENT_MODE == "constant" then
         descentText = "In human form your" .. kw("Rage", "rage") .. "always falls a little (" .. tostring(D.CONSTANT_PER_SECOND or 0.05)
@@ -258,7 +260,7 @@ function T.buildCursedPages()
           body  = B .. " At 100" .. kw("Rage", "rage") .. "a " .. tostring(countdown) .. "-second countdown starts, then you are forced into the form you picked. <LINE> <LINE> "
                .. "Pick it on the Rage panel or the radial:" .. F(crinos .. ",") .. F(hispo) .. "or" .. F(lupus .. ".")
                .. "A gold border marks your choice;" .. F(crinos) .. "until you pick. "
-               .. "The buttons only choose. You cannot change at will. Every change, into the beast and back, takes " .. tostring(shiftSeconds) .. " seconds. <LINE> <LINE> "
+               .. "The buttons only choose. You cannot change at will. Every change, into the beast and back, takes " .. string.format("%g", shiftSeconds) .. " seconds, less as Resolve grows. <LINE> <LINE> "
                .. kw("Strip", "action") .. "before the countdown ends if you want to keep your clothes. <LINE> <LINE> "
                .. kw("Resist", "action") .. "(panel button, radial slice or a key you bind) stops the countdown. Every"
                .. kw("Resist", "action") .. "makes the next countdown shorter, and the urge comes back after a while "

@@ -457,7 +457,7 @@ WTAGarou.WolfSounds = {
     -- Lupus keeps the WolfMod pair above. WTAGarou.WolfSounds.forForm(form, key).
     BY_FORM = {
         Hispo  = { attack = "WTAGarou_HispoBark", pain = "WTAGarou_HispoBark" },
-        Crinos = { pain = "WTAGarou_CrinosGrowl" },
+        Crinos = { pain = "WTAGarou_CrinosPain" },   -- 0.5.9: random roar bark / shift roar
     },
     fall  = "WTAGarou_WolfFallOver",
     sniff = "WTAGarou_WolfSniff",
@@ -751,6 +751,31 @@ WTAGarou.ShiftSounds = {
     -- slightly under CRINOS_COMPLETE, which still plays when the channel
     -- lands. CHANNEL_END_GAIN applies to the quiet end cue as for any form.
     CRINOS_START     = "WTAGarou_CrinosShiftStart",
+    -- Next update: the BEAST channel voices (Crinos roar, Lupus/Hispo growl)
+    -- no longer fire the instant the channel starts. They are rolled at
+    -- random while the channel runs, like the human pain voice reads in play:
+    -- every BEAST_VOICE_ROLL_SECONDS a roll of BEAST_VOICE_CHANCE is made,
+    -- after BEAST_VOICE_FIRST_DELAY seconds of silence, and never closer than
+    -- BEAST_VOICE_MIN_GAP[kind] to the last one. The Crinos clip is 5.9 s, so
+    -- its gap keeps it to one grunt per channel. The human voice is unchanged.
+    BEAST_VOICE_ROLL_SECONDS = 0.5,
+    BEAST_VOICE_CHANCE       = 0.30,
+    BEAST_VOICE_FIRST_DELAY  = 0.3,
+    BEAST_VOICE_MIN_GAP      = { crinos = 6.0, wolf = 1.4 },
+}
+-- Next update: a shift channel started before Resolve level 1 has a chance to
+-- end in a yell the SERVER hears. The server rolls once when it accepts the
+-- channel; on a hit the yell goes off at a random point (EARLIEST..LATEST of
+-- the channel) as a world sound with the same radius as the manual shout
+-- (Q): human forms "Hey" 30 tiles, beast forms WTAGarou.Voice[form]
+-- .radiusStanding (Lupus 20, Hispo 30, Crinos 45). Cursed and Garou alike.
+WTAGarou.ShiftYell = {
+    MAX_RESOLVE_LEVEL = 0,      -- the roll is made at this Resolve level or lower
+    CHANCE   = 0.35,
+    EARLIEST = 0.20,
+    LATEST   = 0.80,
+    HUMAN_RADIUS = 30,
+    HUMAN_TEXT   = "Hey!",
 }
 -- Played once when the forced-Crinos countdown starts (was the growl).
 WTAGarou.CrinosCountdownSound = WTAGarou.ShiftSounds.COUNTDOWN
@@ -841,11 +866,10 @@ WTAGarou.Rage = {
     HOWL_PULL       = 20,
     HOWL_COST       = 0,
     -- Forced Crinos: 100 Rage held for FORCE_CRINOS_SECONDS shifts you
-    -- (channel FORCE_CRINOS_CHANNEL). Dropping below FORCE_CRINOS_CANCEL_BELOW
+    -- (channel = the Resolve base time, WTAGarou.ForcedShiftSeconds). Dropping below FORCE_CRINOS_CANCEL_BELOW
     -- cancels the countdown.
     FORCE_CRINOS_SECONDS = 10.0, -- matches the ten-second alarm; later Resist warnings still shorten
     FORCE_CRINOS_CANCEL_BELOW = 95,
-    FORCE_CRINOS_CHANNEL = 0.25,
     -- 0.4.21 Resist (user design, September 26 evening): the countdown can
     -- be cancelled with the Resist button / keybind / radial slice. Every
     -- successful Resist shortens the NEXT countdown: one second per Resist
@@ -882,9 +906,8 @@ WTAGarou.Rage = {
     -- the last shift) before the dry revert fires. Shifting at exactly the
     -- cost no longer bounces straight back while Rage is still climbing.
     DEPLETED_HOLD_S = 2.0,
-    -- 0.5.8: 0-Rage revert channels back to BaseForm over 2 s by default
-    -- instead of snapping instantly, matching Cursed.SHIFT_SECONDS.
-    DEPLETED_SHIFT_SECONDS = 2,
+    -- 0.5.8: the 0-Rage revert is a channel, not a snap. 0.5.10: its length
+    -- is the Resolve base time like every other shift (ForcedShiftSeconds).
 }
 
 -- 0.4.45 auspices ("Baseline Rage" on the Werewolf Startup panel). The
@@ -958,6 +981,14 @@ end
 WTAGarou.Fur = { INSULATION_UI = 0.5, FORMS = { Crinos=true, Hispo=true, Lupus=true } }
 function WTAGarou.FurInsulation(form)
     return WTAGarou.Fur.FORMS[form] and WTAGarou.Fur.INSULATION_UI or 0
+end
+
+-- Next update: screen pixels (zoom 1) the halo text, username and action bar
+-- are raised over a big form's head. Estimates from the model scale
+-- (about 128 px per unit of extra height); tune after an in-game look.
+WTAGarou.HALO_LIFT = { Glabro = 32, Crinos = 84 }
+function WTAGarou.HaloLift(form)
+    return tonumber(WTAGarou.HALO_LIFT[form]) or 0
 end
 
 -- 0.4.21: countdown length after `resists` successful Resists (pure).
@@ -1169,20 +1200,30 @@ WTAGarou.Regeneration = {
     INFECTION_PER_SECOND = { Crinos = 100 / 300, Hispo = 100 / 900, Glabro = 100 / 900 },
 }
 
--- 0.4.61: non-Crinos channel time is a plateau around the middle of the Rage
--- bar that falls off toward BOTH ends. Within PLATEAU points of the middle
--- (45..55) a shift channels for BASE seconds; from there the time shrinks
--- linearly, reaching FAST once Rage is within FULL_AT points of 0 or 100
--- (<= 20 or >= 80) and staying there. BASE is what the old 10 -> 2 ramp gave
--- at 50 Rage, so the middle of the bar feels as before. Crinos keeps its own
--- fixed snap (CRINOS).
-WTAGarou.TransformTime = { BASE = 6.0, FAST = 1.0, PLATEAU = 5, FULL_AT = 20, COOLDOWN = 3.0, CRINOS = 1.0,
+-- 0.5.10: every shift channel starts from ONE base time, whatever the form,
+-- the Rage level or whether the change is chosen or forced. The base is
+-- BASE seconds at Resolve 0 and falls with Resolve (Resolve.SHIFT_SECONDS,
+-- WTAGarou.ShiftBaseSeconds). What can still change a channel:
+--   * the Crinos Rage buffer (ShiftBuffer) adds seconds, voluntary only;
+--   * moonlight on the skin cuts the body time (MoonLight), voluntary only;
+--   * PAIR / PAIR_BERZERKER add seconds per form pair (empty by default);
+--   * MIN_SECONDS floors the body time after the moon.
+-- The 0.4.61 Rage gradient (6 s on the plateau around 50, sliding to 1 s by
+-- 20 or 80) and the fixed 1 s Crinos snap are switched OFF: the 0-Rage
+-- forced-shift buffer made them redundant. Set GRADIENT / CRINOS_SNAP to true
+-- to bring them back; they then scale from the Resolve base, with FAST as the
+-- floor (never above the base).
+WTAGarou.TransformTime = { BASE = 3.0, COOLDOWN = 3.0,
+    GRADIENT = false,     -- Rage gradient: PLATEAU / FULL_AT / FAST below
+    CRINOS_SNAP = false,  -- fixed CRINOS seconds for a shift INTO Crinos
+    PLATEAU = 5, FULL_AT = 20, FAST = 1.0, CRINOS = 1.0,
     -- 0.5.0: the plateau sits on the middle of the bar (50). true centres it
     -- on the character's baseline Rage instead (WTAGarou.BaselineRage).
+    -- Only read while GRADIENT is on.
     CENTER_ON_BASELINE = false,
     -- 0.5.0: additive seconds per form pair, "From>To" ("Homid>Crinos" = 0.5).
     -- PAIR_BERZERKER wins for a Berzerker Origin, then PAIR, then 0. Empty by
-    -- default so every pair keeps the curve above exactly as before.
+    -- default.
     PAIR = {},
     PAIR_BERZERKER = {},
     -- Floor for the body part of the channel after the moon has taken its cut.
@@ -1224,6 +1265,10 @@ WTAGarou.Resolve = {
     MAX_LEVEL = 10,
     RESIST_STEP_REDUCTION_PER_LEVEL = 0.1, -- 2 s at level 0 -> 1 s at level 10
     RESIST_STEP_MIN = 1.0,                -- the existing logarithmic tail stays unchanged
+    -- 0.5.10: base shift channel in seconds by Resolve level (3 s at 0, 2 s at
+    -- 6, 1.5 s at 10). Every shift uses it: voluntary and forced, Garou and
+    -- cursed. Straight lines between the anchors, rounded to 2 places.
+    SHIFT_SECONDS = { [0] = 3.0, 2.83, 2.67, 2.5, 2.33, 2.17, 2.0, 1.88, 1.75, 1.63, 1.5 },
     BASELINE_PULL_BONUS_PER_LEVEL = 0.01, -- +1% per level, +10% at level 10
     XP = {
         -- Resisting: every third resist in one streak (the resist count resets
@@ -1281,23 +1326,25 @@ function WTAGarou.PairBaseSeconds(fromForm, targetForm, data)
     return (T.PAIR and tonumber(T.PAIR[key])) or 0
 end
 
--- The body part of the channel: the plateau curve (or the Crinos snap) plus
--- the pair offset. `data` is optional; without it the curve is centred on 50
--- and no pair offset applies, exactly the pre-0.5.0 reading.
-function WTAGarou.ComputeTransformSeconds(currentRage, targetForm, data)
+-- The body part of the channel: the Resolve base time (or, with the old
+-- switches on, the plateau curve / Crinos snap scaled from it) plus the pair
+-- offset. `data` and `resolveLevel` are optional; without them the Resolve 0
+-- base applies and no pair offset.
+function WTAGarou.ComputeTransformSeconds(currentRage, targetForm, data, resolveLevel)
     local T = WTAGarou.TransformTime
     local pair = data and WTAGarou.PairBaseSeconds(data.form, targetForm, data) or 0
-    -- Crinos is a snap into berserk: a fixed short channel regardless of Rage.
-    if targetForm == "Crinos" and T.CRINOS then
-        return T.CRINOS + pair
+    local base = WTAGarou.ShiftBaseSeconds(resolveLevel)
+    if T.CRINOS_SNAP and targetForm == "Crinos" and T.CRINOS then
+        return math.min(tonumber(T.CRINOS) or base, base) + pair
     end
+    if not T.GRADIENT then return base + pair end
     local max = tonumber(WTAGarou.Rage.MAX) or 100
     local r = math.max(0, math.min(max, tonumber(currentRage) or 0))
     local mid = WTAGarou.CenterRage(data)
     local dist = math.abs(r - mid)                       -- 0 at the middle, 50 at either end
     local plateau = tonumber(T.PLATEAU) or 5
     local edge = (max / 2) - (tonumber(T.FULL_AT) or 20) -- distance from the middle where FAST is reached
-    local base, fast = tonumber(T.BASE) or 6.0, tonumber(T.FAST) or 1.0
+    local fast = math.min(tonumber(T.FAST) or 1.0, base)
     if dist <= plateau then return base + pair end
     if dist >= edge or edge <= plateau then return fast + pair end
     local t = (dist - plateau) / (edge - plateau)        -- 0 at the plateau edge, 1 at FULL_AT
@@ -1379,7 +1426,7 @@ function WTAGarou.ShiftSeconds(data, target, opts)
     opts = opts or {}
     data = data or {}
     local T = WTAGarou.TransformTime
-    local body = WTAGarou.ComputeTransformSeconds(data.rage or 0, target, data)
+    local body = WTAGarou.ComputeTransformSeconds(data.rage or 0, target, data, opts.resolveLevel)
     local moon = WTAGarou.MoonLightMultiplier(opts.exposure)
     local lit = math.max(tonumber(T.MIN_SECONDS) or 0.25, body * moon)
     local shortfall = (target == "Crinos") and WTAGarou.CrinosEntryShortfall(data.rage or 0, data) or 0
@@ -1394,6 +1441,32 @@ local function boundedResolveLevel(level)
     return math.max(0, math.min(WTAGarou.Resolve.MAX_LEVEL or 10,
         math.floor(tonumber(level) or 0)))
 end
+-- 0.5.10: the base channel for a Resolve level (nil or out of range clamps to
+-- 0..MAX_LEVEL). Falls back to TransformTime.BASE if the table is missing.
+function WTAGarou.ShiftBaseSeconds(level)
+    local table_ = WTAGarou.Resolve.SHIFT_SECONDS or {}
+    local v = tonumber(table_[boundedResolveLevel(level)])
+    return v or tonumber(WTAGarou.TransformTime.BASE) or 3.0
+end
+-- A forced change (full-Rage Crinos, a cursed change, the 0-Rage return) has
+-- no buffer and no moon: the base time and nothing else.
+function WTAGarou.ForcedShiftSeconds(level)
+    return WTAGarou.ShiftBaseSeconds(level)
+end
+
+-- Next update: the FIRST forced change of a cursed werewolf is a locked
+-- six-second channel, whatever the Resolve level. `data.cursedFirstShiftDone`
+-- is set when that change lands, so only the first one is locked.
+function WTAGarou.CursedFirstShift(data)
+    return data ~= nil and data.cursedActive == true and data.cursedFirstShiftDone ~= true
+end
+function WTAGarou.ForcedShiftSecondsFor(level, data)
+    if WTAGarou.CursedFirstShift(data) then
+        return tonumber((WTAGarou.Cursed or {}).FIRST_SHIFT_SECONDS) or 6
+    end
+    return WTAGarou.ForcedShiftSeconds(level)
+end
+
 function WTAGarou.ResolveResistStep(level)
     local R = WTAGarou.Resolve
     local base = (WTAGarou.Rage.RESIST or {}).LINEAR_STEP or 2
@@ -1754,6 +1827,16 @@ local function sandboxValue(key)
 end
 function WTAGarou.Settings.AllowGarou() return sandboxValue("AllowGarouTrait") ~= false end
 function WTAGarou.Settings.AllowCursed() return sandboxValue("AllowCursedTrait") ~= false end
+-- Next update: the Frenzy Dream (sleeping at high Rage or under the moon). Default on.
+function WTAGarou.Settings.AllowFrenzyDream() return sandboxValue("FrenzyDream") ~= false end
+-- Next update: the Frenzy state (queued random actions while Rage or hunger is
+-- extreme). Default OFF; the duration is in seconds.
+function WTAGarou.Settings.AllowFrenzy() return sandboxValue("FrenzyState") == true end
+function WTAGarou.Settings.FrenzySeconds()
+    local v = tonumber(sandboxValue("FrenzyDuration"))
+    if v == nil then v = 20 end
+    return math.max(5, math.min(120, v))
+end
 -- Depends on the Cursed setting: no cursed werewolves, no transmission.
 function WTAGarou.Settings.AllowTransmission()
     return WTAGarou.Settings.AllowCursed() and sandboxValue("AllowLycanthropyTransmission") ~= false
@@ -1825,6 +1908,8 @@ end
 
 -- Cursed Rage rules. Rates are per real second.
 WTAGarou.Cursed = {
+    -- Next update: length of a cursed werewolf's first forced change (locked).
+    FIRST_SHIFT_SECONDS = 6,
     -- 0 -> 100 in 30 s at exposure 1 (clear full moon, deep night, open
     -- sky) with the infection complete. Scales with exposure x infection.
     MOON_GAIN_PER_SECOND = 100 / 30,
@@ -1859,8 +1944,8 @@ WTAGarou.Cursed = {
     FORMS = { Crinos = true, Hispo = true, Lupus = true },
     DEFAULT_FORM = "Crinos",
     -- 0.5.5: every cursed change (into the beast and back to human) is a
-    -- channel of this many seconds.
-    SHIFT_SECONDS = 2,
+    -- static channel. 0.5.10: its length is the Resolve base time
+    -- (WTAGarou.ForcedShiftSeconds), the same perk the Garou get.
     -- Infection ramp when the engine gives no Knox mortality duration.
     FALLBACK_INCUBATION_HOURS = 48,
     -- 0.5.6: minimum nighttime moon exposure (60 percent) required to trigger

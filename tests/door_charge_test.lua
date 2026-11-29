@@ -191,6 +191,49 @@ hitHandler(zombie, p, nil, nil)
 close(zombie.hp, 10 - 1.0, "0.5.2: an unarmed Crinos claw also takes +1 (was about +7)")
 d.rage = d.rage + 0.25
 close(d.rage, 60 - 0.75, "overkill damage (40) still costs only 0.25 Rage per hit")
+
+-- 0.5.9: a client has no WTAGarou_MeleeBonus modData (only the server sets it);
+-- the bonus then comes from the form table so the zombie's owner applies it.
+do
+    local keep = p.md.WTAGarou_MeleeBonus
+    p.md.WTAGarou_MeleeBonus = nil
+    local formNow = WTAGarou.GetData(p).form
+    WTAGarou.GetData(p).form = "Crinos"
+    local zc = { hp = 10, getHealth = function(self) return self.hp end, setHealth = function(self, v) self.hp = v end }
+    hitHandler(zc, p, nil, nil)
+    close(zc.hp, 10 - WTAGarou.FormData.Crinos.meleeBonus, "client without modData: Crinos bonus read from the form table")
+    WTAGarou.GetData(p).form = "Homid"
+    zc.hp = 10; hitHandler(zc, p, nil, nil)
+    close(zc.hp, 10, "client without modData: Homid takes no bonus")
+    WTAGarou.GetData(p).form = formNow
+    p.md.WTAGarou_MeleeBonus = keep
+end
+
+-- 0.5.9 combat trace
+local CL = WTAGarou.CombatLog
+check(CL and CL.lines >= 3, "combat trace: Garou melee hits were listed")
+local seen = {}
+local realPrint = print
+print = function(...) local t = table.concat({ ... }, " "); seen[#seen + 1] = t; end
+local before = CL.lines
+local zt = { hp = 3, dead = false, getHealth = function(self) return self.hp end, setHealth = function(self, v) self.hp = v end, isDead = function(self) return self.dead end }
+hitHandler(zt, p, nil, bat)
+CL.check(1e12)
+print = realPrint
+local joined = table.concat(seen, "\n")
+check(CL.lines >= before + 1, "combat trace: a hit writes a line")
+check(joined:find("bonus %+1.00, health 3.00 %-> 2.00", 1, false) ~= nil, "combat trace: line shows bonus and health before/after")
+check(joined:find("stayed down", 1, true) ~= nil, "combat trace: later check reports health stayed down")
+seen = {}; print = function(...) seen[#seen + 1] = table.concat({ ... }, " ") end
+hitHandler(zt, p, nil, bat); zt.hp = 5; CL.check(1e12)
+print = realPrint
+check(table.concat(seen, "\n"):find("HEALTH CAME BACK", 1, true) ~= nil, "combat trace: a reverted health is flagged")
+local cap = CL.lines; CL.lines = CL.MAX
+seen = {}; print = function(...) seen[#seen + 1] = table.concat({ ... }, " ") end
+hitHandler(zt, p, nil, bat)
+print = realPrint
+check(#seen == 0, "combat trace: silent after the line limit")
+CL.lines = cap
 check(WTAGarou.IsRangedWeapon(rifle) and not WTAGarou.IsRangedWeapon(bat) and not WTAGarou.IsRangedWeapon(nil), "ranged guard helper")
 
 -- ------------------------------------------------------- client relay ----

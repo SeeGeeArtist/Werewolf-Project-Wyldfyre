@@ -171,6 +171,16 @@ local function clearShiftVars(character)
     suppressShiftPose(character)
 end
 
+-- 0.5.9: a FORCED channel (every cursed change, a born Garou's forced Crinos,
+-- the 0-Rage return) cannot be cancelled by Escape / B. Only death ends it.
+-- The engine still calls stop() on Escape, so a forced action just tidies its
+-- visuals, tells the server nothing, and the owed-channel check below puts the
+-- channel straight back.
+local function isHeldForced(self)
+    return self.forced == true and not self.suppressServerCancel
+        and self.character ~= nil and not self.character:isDead()
+end
+
 function WTAGarouTransformAction:stop()
     WTAGarou.ShiftScale.cancel(self.character, self)
     if WTAGarou.ShiftGore then WTAGarou.ShiftGore.cancel(self.character, self) end
@@ -178,7 +188,8 @@ function WTAGarouTransformAction:stop()
     clearShiftVars(self.character)
     endShiftCue(self.character)
     self.shiftStarted = false
-    if self.character and not self.suppressServerCancel then
+    local held = isHeldForced(self)
+    if self.character and not self.suppressServerCancel and not held then
         WTAGarou.Net.ToServer(self.character, "TransformCancel", {
             form = self.targetForm,
         })
@@ -186,7 +197,7 @@ function WTAGarouTransformAction:stop()
     local hud = WTAGarou.HUDFor(self.character)
     if hud then
         hud:clearChannelling()
-        hud:flashDenial("shift_interrupted")
+        if not held then hud:flashDenial("shift_interrupted") end
     end
     ISBaseTimedAction.stop(self)
 end
@@ -202,7 +213,7 @@ function WTAGarouTransformAction:forceCancel()
         endShiftCue(self.character)
         self.shiftStarted = false
     end
-    if self.character and not self.suppressServerCancel then
+    if self.character and not self.suppressServerCancel and not isHeldForced(self) then
         WTAGarou.Net.ToServer(self.character, "TransformCancel", {
             form = self.targetForm,
         })
@@ -214,6 +225,7 @@ function WTAGarouTransformAction:forceCancel()
 end
 
 function WTAGarouTransformAction:perform()
+    if WTAGarou.Channel.owed then WTAGarou.Channel.owed[self.character] = nil end
     WTAGarou.ShiftScale.finish(self.character, self)
     if WTAGarou.ShiftGore then WTAGarou.ShiftGore.finish(self.character, self) end
     forceSneak(self, false)
@@ -231,8 +243,9 @@ function WTAGarouTransformAction:perform()
     ISBaseTimedAction.perform(self)
 end
 
-function WTAGarouTransformAction:new(character, targetForm, seconds, previousForm, shiftVisualToken)
+function WTAGarouTransformAction:new(character, targetForm, seconds, previousForm, shiftVisualToken, forced)
     local o = ISBaseTimedAction.new(self, character)
+    o.forced = forced == true
     o.character = character
     o.targetForm = targetForm
     o.previousForm = previousForm or "Homid"
@@ -254,6 +267,7 @@ end
 -- the server has already changed the form itself (TransformForced).
 function WTAGarou.Channel.abort(player)
     if not player then return end
+    WTAGarou.Channel.release(player)
     local queue = ISTimedActionQueue.getTimedActionQueue and ISTimedActionQueue.getTimedActionQueue(player)
     local current = queue and queue.queue and queue.queue[1]
     if current and current.Type == "WTAGarouTransformAction" then
@@ -266,12 +280,71 @@ function WTAGarou.Channel.abort(player)
     end
 end
 
-function WTAGarou.Channel.startChannel(player, targetForm, seconds, previousForm, shiftVisualToken)
+-- 0.5.9: forced channels that the client still owes the server. Weak keys so
+-- a removed player object never lingers.
+WTAGarou.Channel.owed = WTAGarou.Channel.owed or setmetatable({}, { __mode = "k" })
+local OWED_GIVE_UP_S = 9      -- the server's reservation lasts 6 s, then it finishes the change itself
+local OWED_MAX_RESUMES = 5
+
+function WTAGarou.Channel.release(player)
+    if player and WTAGarou.Channel.owed then WTAGarou.Channel.owed[player] = nil end
+end
+
+local function nowSeconds()
+    return getTimestamp and tonumber(getTimestamp()) or 0
+end
+
+function WTAGarou.Channel.startChannel(player, targetForm, seconds, previousForm, shiftVisualToken, forced)
     if not player then return end
     ISTimedActionQueue.clear(player)
     ISTimedActionQueue.add(
-        WTAGarouTransformAction:new(player, targetForm, seconds, previousForm, shiftVisualToken)
+        WTAGarouTransformAction:new(player, targetForm, seconds, previousForm, shiftVisualToken, forced)
     )
+    if forced == true then
+        WTAGarou.Channel.owed[player] = {
+            form = targetForm, seconds = seconds, previousForm = previousForm,
+            token = shiftVisualToken, resumes = 0, giveUpAt = nowSeconds() + OWED_GIVE_UP_S,
+        }
+    else
+        WTAGarou.Channel.owed[player] = nil
+    end
+end
+
+-- Runs every player update. If a forced channel was dropped from the queue
+-- (Escape / B, or anything that cleared the queue), queue it again. The server
+-- also finishes a lost forced change on its own, so this only has to try for a
+-- few seconds.
+function WTAGarou.Channel.resumeOwed(player)
+    local owed = WTAGarou.Channel.owed
+    local o = owed and player and owed[player]
+    if not o then return end
+    if player:isDead() or nowSeconds() > o.giveUpAt or o.resumes >= OWED_MAX_RESUMES then
+        owed[player] = nil
+        return
+    end
+    local queue = ISTimedActionQueue.getTimedActionQueue and ISTimedActionQueue.getTimedActionQueue(player)
+    local current = queue and queue.queue and queue.queue[1]
+    if current and current.Type == "WTAGarouTransformAction" then return end
+    if queue and queue.queue then
+        for _, a in ipairs(queue.queue) do
+            if a.Type == "WTAGarouTransformAction" then return end
+        end
+    end
+    o.resumes = o.resumes + 1
+    channelLog("forced channel to " .. tostring(o.form) .. " was dropped; resuming (" .. o.resumes .. ")")
+    ISTimedActionQueue.clear(player)
+    ISTimedActionQueue.add(
+        WTAGarouTransformAction:new(player, o.form, o.seconds, o.previousForm, o.token, true)
+    )
+end
+
+if Events then
+    if Events.OnPlayerUpdate and Events.OnPlayerUpdate.Add then
+        Events.OnPlayerUpdate.Add(function(player) WTAGarou.Channel.resumeOwed(player) end)
+    end
+    if Events.OnPlayerDeath and Events.OnPlayerDeath.Add then
+        Events.OnPlayerDeath.Add(function(player) WTAGarou.Channel.release(player) end)
+    end
 end
 
 -- ===========================================================================

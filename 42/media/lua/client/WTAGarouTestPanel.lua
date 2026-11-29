@@ -68,6 +68,12 @@ function WTAGarouTestWindow:new(x, y)
     return o
 end
 
+function Panel.frenzyTimeTitle()
+    local secs = WTAGarou.Debug and WTAGarou.Debug.frenzySeconds
+        or (WTAGarou.Settings and WTAGarou.Settings.FrenzySeconds and WTAGarou.Settings.FrenzySeconds()) or 20
+    return "Length " .. tostring(secs) .. " s"
+end
+
 function WTAGarouTestWindow:button(text, column, columns, y, command, kind)
     local width = (self.width - 24 - (columns - 1) * 4) / columns
     local b = ISButton:new(12 + (column - 1) * (width + 4), y,
@@ -115,13 +121,20 @@ function WTAGarouTestWindow:createChildren()
     row({{"Player info", "info"}, {"Trace panic", "panictrace 60"},
         {"Stop trace", "panictrace 0"}}, "diagnostic")
     row({{"Grant trait", "trait"}, {"Reset HUD", "hudreset"}, {"Reload defs", "reload"}}, "utility")
-    row({{"Reset identity", "identity reset"}, {"Swap sex (SP)", "sex"}}, "utility")
+    -- Next update: the two sound log buttons share this row (the window already fills 720p).
+    -- They print to the console as [WTAGarou][SoundLog]; summary repeats every 60 s while on.
+    row({{"Reset identity", "identity reset"}, {"Swap sex (SP)", "sex"},
+        {"Sound log", "soundlog"}, {"Sound summary", "soundlog summary"}}, "utility")
     label("Silver: kit = wearable silver + nitrate ingredients (1 fertilizer bag, battery), tools, empty jar + jar of finished nitrate, gloves, fragments, shells; rounds flag the held gun")
     row({{"Silver kit", "silver"}, {"Silver rounds", "silverrounds"}, {"Gear kit", "gearkit"}}, "utility")
-    row({{"Firearm kit", "firearmkit"}}, "utility")
+    -- Same row as the Firearm kit: the window already fills a 720p screen.
+    row({{"Firearm kit", "firearmkit"}, {"Savage pack manager", "savage panel"}}, "utility")
+    -- Next update: the Frenzy state is disabled and hidden; only the dream stays.
+    label("Frenzy Dream (next update): you fall asleep first, then the dream runs")
+    row({{"Frenzy dream", "frenzydream"}}, "utility")
     self.outputLabelY = y
     self.outputY = y + self.lineHeight
-    self.outputRows = 6
+    self.outputRows = 5
     self:setHeight(self.outputY + self.outputRows * self.lineHeight + 12)
     self:setOutput("Ready. Use a test save. Instant form changes can drop restricted gear. Normal shifts use the existing nil-animation channel.")
     self:refreshButtons()
@@ -163,6 +176,7 @@ function WTAGarouTestWindow:onButton(button)
             end
         else
             WTAGarou.Debug.handle(command)
+            if command == "frenzytime" then button:setTitle(Panel.frenzyTimeTitle()) end
             if command == "wolf on" or command == "wolf off" then
                 self:setOutput(command .. " requested. This changes visuals, not the form. Use Status for Java diagnostics; appearance still needs an in-game check.")
             end

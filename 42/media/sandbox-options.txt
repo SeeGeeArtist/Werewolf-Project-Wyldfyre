@@ -24,6 +24,14 @@ option WTAGarou.AllowCursedTrait
     translation = WTAGarou_AllowCursedTrait,
 }
 
+option WTAGarou.FrenzyDream
+{
+    type = boolean,
+    default = true,
+    page = WTAGarou,
+    translation = WTAGarou_FrenzyDream,
+}
+
 option WTAGarou.AllowLycanthropyTransmission
 {
     type = boolean,
@@ -56,4 +64,170 @@ option WTAGarou.AllowLycanthropyWater
     default = true,
     page = WTAGarou,
     translation = WTAGarou_AllowLycanthropyWater,
+}
+
+option WTAGarou.SavageEnabled
+{
+    type = boolean,
+    default = true,
+    page = WTAGarou,
+    translation = WTAGarou_SavageEnabled,
+}
+
+option WTAGarou.SavageBaseChance
+{
+    type = double,
+    min = 0,
+    max = 100,
+    default = 2.0,
+    page = WTAGarou,
+    translation = WTAGarou_SavageBaseChance,
+}
+
+option WTAGarou.SavageMaxPackSize
+{
+    type = integer,
+    min = 1,
+    max = 10,
+    default = 2,
+    page = WTAGarou,
+    translation = WTAGarou_SavageMaxPackSize,
+}
+
+option WTAGarou.SavagePackFalloff
+{
+    type = integer,
+    min = 5,
+    max = 49,
+    default = 35,
+    page = WTAGarou,
+    translation = WTAGarou_SavagePackFalloff,
+}
+
+option WTAGarou.SavageCountdownSeconds
+{
+    type = integer,
+    min = 10,
+    max = 300,
+    default = 60,
+    page = WTAGarou,
+    translation = WTAGarou_SavageCountdownSeconds,
+}
+
+option WTAGarou.SavageMinSpawnDistance
+{
+    type = integer,
+    min = 36,
+    max = 70,
+    default = 46,
+    page = WTAGarou,
+    translation = WTAGarou_SavageMinSpawnDistance,
+}
+
+option WTAGarou.SavageRecoveryHours
+{
+    type = integer,
+    min = 1,
+    max = 720,
+    default = 24,
+    page = WTAGarou,
+    translation = WTAGarou_SavageRecoveryHours,
+}
+
+option WTAGarou.SavageRecoveryFloor
+{
+    type = integer,
+    min = 0,
+    max = 100,
+    default = 10,
+    page = WTAGarou,
+    translation = WTAGarou_SavageRecoveryFloor,
+}
+
+option WTAGarou.SavageDaylightChance
+{
+    type = integer,
+    min = 0,
+    max = 100,
+    default = 5,
+    page = WTAGarou,
+    translation = WTAGarou_SavageDaylightChance,
+}
+
+option WTAGarou.SavageHealthPercent
+{
+    type = integer,
+    min = 10,
+    max = 500,
+    default = 100,
+    page = WTAGarou,
+    translation = WTAGarou_SavageHealthPercent,
+}
+
+option WTAGarou.SavageDamagePercent
+{
+    type = integer,
+    min = 10,
+    max = 500,
+    default = 100,
+    page = WTAGarou,
+    translation = WTAGarou_SavageDamagePercent,
+}
+
+option WTAGarou.SavageLycanChance
+{
+    type = integer,
+    min = 0,
+    max = 100,
+    default = 25,
+    page = WTAGarou,
+    translation = WTAGarou_SavageLycanChance,
+}
+
+option WTAGarou.SavageMemoryHours
+{
+    type = integer,
+    min = -1,
+    max = 100000,
+    default = 48,
+    page = WTAGarou,
+    translation = WTAGarou_SavageMemoryHours,
+}
+
+option WTAGarou.SavageButcherable
+{
+    type = boolean,
+    default = true,
+    page = WTAGarou,
+    translation = WTAGarou_SavageButcherable,
+}
+
+option WTAGarou.SavageKillInfluence
+{
+    type = integer,
+    min = 0,
+    max = 300,
+    default = 100,
+    page = WTAGarou,
+    translation = WTAGarou_SavageKillInfluence,
+}
+
+option WTAGarou.SavageKillDecayPerHour
+{
+    type = double,
+    min = 0,
+    max = 100,
+    default = 2.0,
+    page = WTAGarou,
+    translation = WTAGarou_SavageKillDecayPerHour,
+}
+
+option WTAGarou.SilverCoatExteriorHours
+{
+    type = integer,
+    min = 0,
+    max = 8760,
+    default = 72,
+    page = WTAGarou,
+    translation = WTAGarou_SilverCoatExteriorHours,
 }

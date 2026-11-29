@@ -43,16 +43,21 @@ local function hit(who,weapon) hooks.OnHitZombie(Z,who,nil,weapon or bare) end
 check(hooks.OnHitZombie and hooks.OnEquipPrimary and hooks.OnEquipSecondary,"real client events wired")
 for _,form in ipairs({"Homid","Glabro","Crinos","Hispo","Lupus"}) do
     A.refresh(p,form)
-    check(p.vars[A.VARIABLE]==(form=="Crinos"),"form scoping "..form)
+    check(p.vars[A.VARIABLE]==(form=="Crinos" or form=="Glabro"),"form scoping "..form)
 end
 A.refresh(p,"Crinos")
-for _,slot in ipairs({"primary","secondary"}) do
-    p[slot]=club; A.onEquip(p)
-    check(p.vars[A.VARIABLE]==false,"equipped "..slot.." stays vanilla")
-    hit(p); check(#p.sounds==0,"no claw sound while holding "..slot)
-    p[slot]=nil; A.onEquip(p)
-    check(p.vars[A.VARIABLE]==true,"unequip restores swing "..slot)
-end
+-- Next update: only the primary hand (the swinging one) has to be empty.
+p.primary=club; A.onEquip(p)
+check(p.vars[A.VARIABLE]==false,"primary item stays vanilla")
+hit(p); check(#p.sounds==0,"no claw sound while holding the primary item")
+p.primary=nil; A.onEquip(p)
+check(p.vars[A.VARIABLE]==true,"unequip restores swing")
+p.secondary=club; A.onEquip(p)
+check(p.vars[A.VARIABLE]==true,"an off-hand item no longer turns the Crinos claws off")
+p.secondary=nil; A.onEquip(p)
+p.primary=club; p.secondary=club; A.onEquip(p)
+check(p.vars[A.VARIABLE]==false,"a two-handed weapon (both hands) stays vanilla")
+p.primary=nil; p.secondary=nil; A.onEquip(p)
 for _,flag in ipairs({"dead","vehicle"}) do
     p[flag]=true; A.refresh(p,"Crinos")
     check(p.vars[A.VARIABLE]==false,"no animation override when "..flag)
@@ -81,6 +86,22 @@ bloodLevel=1; hit(p); check(Z.splats==0 and #Z.decals==0,"BloodLevel None: no bl
 bloodLevel=5; hit(p); check(Z.splats==9,"BloodLevel Ultra Gore: triple splats")
 bloodLevel=3; Z.splats=0; Z.decals={}
 check(A.flingBlood(nil,"Crinos")==0 and A.flingBlood(Z,"Homid")==0 and Z.splats==0,"no zombie / human form: nothing flung")
+-- 0.5.9 follow-up: a scratch still playing is stopped so the next hit scratches too.
+do
+    local playing, stopped = true, {}
+    function p:getEmitter() return {
+        isPlaying=function(_,name) return playing end,
+        stopSoundByName=function(_,name) stopped[#stopped+1]=name; playing=false end } end
+    local before=#p.sounds
+    hit(p)
+    check(#stopped==1 and stopped[1]=="ZombieScratch" and #p.sounds==before+1,"a scratch still playing is stopped and the new hit scratches")
+    playing=false; hit(p)
+    check(#stopped==1 and #p.sounds==before+2,"nothing playing: no stop, the hit scratches")
+    p.getEmitter=nil
+    hit(p)
+    check(#p.sounds==before+3,"no emitter access: the hit still scratches")
+    Z.splats=0; Z.decals={}
+end
 local lastSounds=#p.sounds
 local before=#p.sounds
 for _,flag in ipairs({"remote","dead","floor","notShove","grapple","grab","vehicle"}) do
@@ -90,9 +111,38 @@ end
 hit(p,club); check(#p.sounds==before,"weapon attack keeps its own hit sound")
 p.garou=false; hit(p); p.garou=true
 check(#p.sounds==before,"non-Garou fails closed")
-for _,form in ipairs({"Homid","Glabro"}) do
-    p.data.WTAGarou.form=form; hit(p)
-    check(#p.sounds==before,"human form's sound untouched: "..form)
+p.data.WTAGarou.form="Homid"; hit(p)
+check(#p.sounds==before,"human form's sound untouched: Homid")
+-- Next update: Near-Human claws. Same scratch as the Berserker, no blood, same guards.
+do
+    p.data.WTAGarou.form="Glabro"; Z.splats=0; Z.decals={}
+    A.refresh(p,"Glabro")
+    check(p.vars[A.VARIABLE]==true,"Glabro with empty hands gets the claw swing")
+    hit(p)
+    check(#p.sounds==before+1 and p.sounds[#p.sounds]=="ZombieScratch","Glabro unarmed hit scratches")
+    check(Z.splats==0 and #Z.decals==0,"Glabro flings no blood")
+    before=#p.sounds
+    p.floor=true; hit(p); p.floor=nil
+    check(#p.sounds==before,"Glabro stomp keeps vanilla audio")
+    hit(p,club); check(#p.sounds==before,"Glabro with a weapon keeps its own hit sound")
+    p.primary=club; A.onEquip(p)
+    check(p.vars[A.VARIABLE]==false,"Glabro holding a weapon stays vanilla")
+    p.primary=nil; p.secondary=club; A.onEquip(p)
+    check(p.vars[A.VARIABLE]==true,"Glabro with only the off hand full still has claws")
+    hit(p); check(#p.sounds==before+1,"Glabro off-hand item: unarmed hit still scratches"); before=#p.sounds
+    p.secondary=nil
+    p.primary=club; A.onEquip(p)
+    p.primary=nil; A.onEquip(p)
+    check(p.vars[A.VARIABLE]==true,"Glabro unequip restores the claw swing")
+    p.vehicle=true; A.refresh(p,"Glabro")
+    check(p.vars[A.VARIABLE]==false,"no Glabro claw swing in a vehicle"); p.vehicle=nil
+    local g=player(); g.remote=true; A.refresh(g,"Glabro")
+    check(g.vars[A.VARIABLE]==true and g.vars[A.SWING_VARIABLE]==true,"remote Glabro shows the swing")
+    hit(g); check(#g.sounds==0,"observer never starts Glabro hit audio")
+    A.refresh(p,"Homid"); check(p.vars[A.VARIABLE]==false and p.vars[A.SWING_VARIABLE]==false,"Glabro to Homid clears the claw swing")
+    p.data.WTAGarou.form="Glabro"; hit(p); check(#p.sounds==before+1,"sound follows the saved form")
+    before=#p.sounds
+    A.refresh(p,"Crinos")
 end
 for _,form in ipairs({"Hispo","Lupus"}) do
     p.data.WTAGarou.form=form; Z.splats=0; Z.decals={}; hit(p)

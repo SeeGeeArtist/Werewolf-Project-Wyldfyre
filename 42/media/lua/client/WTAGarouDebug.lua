@@ -38,9 +38,18 @@
            /garou info              dump current state
            /garou panictrace 60     trace panic read-only for 60 seconds
            /garou panictrace 0      stop tracing early
+           /garou audio             print the sound audit table to the console
            /garou hudreset          restore the default panel position
            /garou reload            re-read WTAGarouDefinitions.lua
            /garou help              list these
+
+       Savage packs (admins, game managers, single player), same three routes:
+
+           /savage panel            Savage Pack Manager window
+           /savage spawn 2 wolf 1 berserker      spawn now, already hunting
+           /savage countdown at 1200 2300 hispo  howl, then spawn at that tile
+           /savage cancel | clear | list | help
+           console: savage("spawn 2 wolf")
 
     3) WEREWOLF CHEATS PANEL - 0.4.45: no world context entry for players any
        more; multiplayer admins still get it, everyone else opens it with
@@ -55,6 +64,7 @@ WTAGarou = WTAGarou or {}
 require "WTAGarouNet"
 require "WTAGarouGrant"
 require "WTAGarouPanicTrace"
+require "WTAGarouSoundLog"
 WTAGarou.Debug = WTAGarou.Debug or {}
 
 local function say(text)
@@ -235,11 +245,15 @@ local HELP = {
     "/garou infamy <n>      set infamy",
     "/garou info            dump current state",
     "/garou panictrace [seconds]  read-only panic trace (default 60; 0 stops)",
+    "/garou audio           print the sound audit table (which sounds each form played) to the console",
     "/garou hudreset        restore the default panel position",
     "/garou identity reset  unlock the confirmed Origin / coat / baseline Rage (testing)",
     "/garou resolve <0-10>  set the Resolve skill level (testing, 0.5.0)",
     "/garou reload          re-read WTAGarouDefinitions.lua (tuning tables), then reshift",
     "/garou wolf <on|off|status>  direct player-body prototype",
+    "/garou frenzydream     next update: force a Frenzy Dream (you fall asleep, then the dream runs)",
+    "/garou soundlog [on|off|summary]  next update: log the world sounds that reach you (kind, radius, volume, distance)",
+    "/savage help           savage pack tools for admins and game managers (spawn, countdown, panel)",
 }
 
 -- 0.4.20: one of every vanilla (or modded) item whose type contains "Silver"
@@ -508,6 +522,14 @@ function WTAGarou.Debug.handle(argstring)
         end
         return true
     end
+    -- Savage Pack Manager (admins / game managers): "/savage ..." in chat, or
+    -- garou("savage ...") / savage("...") in the console.
+    if cmd == "savage" then
+        require "WTAGarouSavageAdmin"
+        table.remove(args, 1)
+        WTAGarou.Savage.Admin.handle(table.concat(args, " "))
+        return true
+    end
     if cmd == "panel" or cmd == "cheats" then
         require "WTAGarouTestPanel"
         WTAGarouToggleTestPanel()
@@ -520,6 +542,16 @@ function WTAGarou.Debug.handle(argstring)
         elseif value == "status" then
             if WTAGarouVisualStatus then WTAGarouVisualStatus() end
         else say("usage: /garou wolf <on|off|status>") end
+        return true
+    end
+    if cmd == "audio" then
+        -- Next update: log-only sound audit. The Java side prints the counted table to the console.
+        if WTAGarouJava and WTAGarouJava.soundAuditReport then
+            pcall(WTAGarouJava.soundAuditReport)
+            say(WTAGarouJava.soundAuditStatus and WTAGarouJava.soundAuditStatus() or "sound audit printed to the console")
+        else
+            say("sound audit unavailable: the Java part of the mod is not loaded")
+        end
         return true
     end
     if cmd == "panictrace" then
@@ -652,6 +684,32 @@ function WTAGarou.Debug.handle(argstring)
         say(WTAGarou.Debug.markSilverRounds())
         return true
     end
+    -- Next update: Frenzy Dream and Frenzy state cheats. Both ignore the sandbox
+    -- toggles; the server does the work, so they behave the same in SP and MP.
+    -- Next update: world-sound logger (log only). Console lines: [WTAGarou][SoundLog].
+    if cmd == "soundlog" then
+        local SL = WTAGarou.SoundLog
+        local mode = args[2]
+        if mode == "on" then SL.start()
+        elseif mode == "off" then SL.stop()
+        elseif mode == "summary" then
+            if SL.enabled then SL.summary() else say("sound log is off; turn it on first") return true end
+        else SL.toggle() end
+        say("sound log is " .. (SL.enabled and "ON (watch the console for [WTAGarou][SoundLog])" or "OFF"))
+        return true
+    end
+    if cmd == "frenzydream" then
+        local p = getPlayer()
+        if not p then return true end
+        WTAGarou.Net.ToServer(p, "DebugFrenzyDream", {})
+        say("Frenzy Dream requested: you fall asleep, then the dream runs (about 5 s of sleep, cue, strip, teleport, kill, wake). Watch the console for [WTAGarou][FrenzyDream].")
+        return true
+    end
+    if cmd == "frenzytime" or cmd == "frenzy" then
+        -- Next update: the Frenzy state is disabled and hidden.
+        say("the Frenzy state is disabled for now (the Frenzy Dream still works: /garou frenzydream)")
+        return true
+    end
     if cmd == "gearkit" then
         local p=getPlayer()
         if not p then return true end
@@ -686,10 +744,17 @@ end
 -- a reference to the function it was created with, so the wrap happens at
 -- load (before ISChat.instance exists) and is re-applied on game start.
 WTAGarou.Debug.CHAT_PATTERN = "^%s*/garou(.*)$"
+WTAGarou.Debug.SAVAGE_PATTERN = "^%s*/savage(.*)$"
 function WTAGarou.Debug.chatLine(text)
     if type(text) ~= "string" then return nil end
     local rest = string.match(text, WTAGarou.Debug.CHAT_PATTERN)
-    if not rest then return nil end
+    if not rest then
+        -- "/savage ..." is the same handler with the word kept: "savage ...".
+        local srest = string.match(text, WTAGarou.Debug.SAVAGE_PATTERN)
+        if not srest then return nil end
+        if srest ~= "" and not string.match(srest, "^%s") then return nil end
+        return "savage " .. (string.gsub(srest, "^%s+", ""))
+    end
     -- "/garoux" is somebody else's command.
     if rest ~= "" and not string.match(rest, "^%s") then return nil end
     return (string.gsub(rest, "^%s+", ""))

@@ -13,6 +13,12 @@ public final class TrueFormCorpse {
         Object data=value(Reflect.call(body,"getModData"),"WTAGarou");
         return Boolean.TRUE.equals(value(data,"isGarou")) && "Lupus".equals(value(data,"trueForm"));
     }
+    /** Texture scale of the savage corpse most recently prepared (render thread). */
+    private static volatile float pendingScale=1f;
+    private static final String DEFAULT_COAT="media/textures/Body/WTAGarou_Wolf_Timber.png";
+    private static String safeCoat(String path) {
+        return path!=null && path.matches("media/textures/Body/WTAGarou_Wolf(?:_[A-Za-z0-9_-]+)?\\.png") ? path : DEFAULT_COAT;
+    }
     public static String coatPath(Object body) throws ReflectiveOperationException {
         Object data=value(Reflect.call(body,"getModData"),"WTAGarou");
         Object saved=value(data,"wolfCoatTexture");
@@ -24,7 +30,17 @@ public final class TrueFormCorpse {
     public static void prepare(Object params,Object body) {
         if(body==null || !body.getClass().getName().equals("zombie.iso.objects.IsoDeadBody")) return;
         try {
-            if(!wolfBorn(body) || Boolean.TRUE.equals(Reflect.call(body,"isSkeleton"))) return;
+            if(Boolean.TRUE.equals(Reflect.call(body,"isSkeleton"))) return;
+            String coat; float scale=1f;
+            if(wolfBorn(body)) coat=coatPath(body);
+            else {
+                SavageCorpses.Entry e=SavageCorpses.forBody(body,
+                    ((Number)Reflect.call(body,"getX")).doubleValue(),
+                    ((Number)Reflect.call(body,"getY")).doubleValue(),
+                    ((Number)Reflect.call(body,"getZ")).intValue());
+                if(e==null) return;
+                coat=safeCoat(e.coat); scale=e.scale;
+            }
             Object manager=Class.forName("zombie.core.skinnedmodel.ModelManager").getField("instance").get(null);
             Object model=Reflect.call(manager,"getLoadedModel",String.class,"WTAGarou_Lupus");
             WolfClipLoader.ensure(manager,model);
@@ -32,7 +48,7 @@ public final class TrueFormCorpse {
                     || !Boolean.TRUE.equals(Reflect.call(Reflect.get(model,"mesh"),"isReady"))) return;
             Map<?,?> clips=(Map<?,?>)Reflect.get(Reflect.get(model,"tag"),"animationClips");
             if(!clips.containsKey("Wolf_dead")) return;
-            String path=coatPath(body);
+            String path=coat;
             Object texture=Class.forName("zombie.core.textures.Texture").getMethod("getSharedTexture",String.class).invoke(null,path);
             if(texture==null || !Boolean.TRUE.equals(Reflect.call(texture,"isReady"))) return;
             Class<?> human=Class.forName("zombie.core.skinnedmodel.visual.HumanVisual");
@@ -56,6 +72,7 @@ public final class TrueFormCorpse {
                 Reflect.field(params.getClass(),f);
             Reflect.call(Reflect.get(params,"itemVisuals"),"clear");
             Reflect.call(Reflect.get(params,"attachedModelNames"),"clear");
+            pendingScale=scale;
             Reflect.set(params,"baseVisual",snapshot);
             Reflect.set(params,"animSetName",ANIM_SET);
             Reflect.set(params,"stateName","deadbody");
@@ -72,7 +89,7 @@ public final class TrueFormCorpse {
         try {
             if(!ANIM_SET.equals(Reflect.call(animated,"GetAnimSetName"))) return;
             Object instance=Reflect.get(animated,"modelInstance");
-            if(instance!=null) Reflect.set(instance,"scale",WolfRuntime.BODY_SCALE);
+            if(instance!=null) Reflect.set(instance,"scale",WolfRuntime.BODY_SCALE*pendingScale);
             WolfRuntime.enforceRig(Reflect.call(animated,"getAnimationPlayer"));
         } catch(ReflectiveOperationException | RuntimeException e) { WolfRuntime.warn("true-form corpse size",e); }
     }

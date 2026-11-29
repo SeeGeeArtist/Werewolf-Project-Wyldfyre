@@ -1,10 +1,12 @@
 /*
     WTAGarou - Cursed Werewolf trait (0.5.4)
 
-    Negative trait: Cost = -4 GIVES 4 points (see wtagarou_traits.txt for
-    the Cost sign rule). No skill boosts.
+    Negative trait: Cost = -2 GIVES 2 points (see wtagarou_traits.txt for
+    the Cost sign rule). No skill boosts. Next update: the refund was 4; Keen
+    Hearing joined the granted traits, so the refund dropped to 2.
     0.5.5: grants the Garou companions (Fast Healer, Hearty Appetite, Cat's
-    Eyes). Slow Healer and Light Eater do NOT block it: picking the curse
+    Eyes). Next update: Keen Hearing too (Deaf and Hard of Hearing are
+    replaced, like Slow Healer). Slow Healer and Light Eater do NOT block it: picking the curse
     replaces them (client/WTAGarouTraitSettings.lua), and a bite clears them
     (WTAGarouTraitBundle.lua).
     Excluded both ways with wtagarou:garou; the exclusion is listed here only
@@ -20,10 +22,10 @@ module Base
         IsProfessionTrait = false,
         DisabledInMultiplayer = false,
         CharacterTrait = wtagarou:cursed,
-        Cost = -4,
+        Cost = -2,
         UIName = UI_trait_Cursed,
         UIDescription = UI_trait_CursedDesc,
         MutuallyExclusiveTraits = wtagarou:garou,
-        GrantedTraits = base:fasthealer;base:heartyappetite;base:nightvision,
+        GrantedTraits = base:fasthealer;base:heartyappetite;base:nightvision;base:keenhearing,
     }
 }

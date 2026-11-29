@@ -16,6 +16,8 @@ require "WTAGarouLocalPlayers"
 require "WTAGarouEnrollment"
 require "WTAGarouPact"
 require "WTAGarouShiftGore"
+require "WTAGarouFrenzyDream"
+require "WTAGarouFrenzy"
 
 -- 0.4.22: silver contact also flashes over the head (vanilla halo text, the
 -- same channel as "Bandaged" / "Full"), light blue-grey like the health line.
@@ -174,10 +176,43 @@ local function handleServerCommand(module, command, args, directPlayer)
         return
     end
 
+    -- Next update: the server changed the silver coat on a door, barricade or
+    -- window bars; every client writes it onto its own copy of the object.
+    -- (Broadcast, so it needs no local player.)
+    if command == "SilverObjectSync" then
+        local SO = WTAGarou.SilverObjects
+        if SO and SO.applySync then
+            local ok, err = pcall(SO.applySync, args)
+            if not ok then print("[WTAGarou][Silver] object sync failed: " .. tostring(err)) end
+        end
+        return
+    end
+
     local player = WTAGarou.Net.ClientPlayer(args, directPlayer)
     if not player then return end
     if command == "WerewolfEnrollment" then
         WTAGarou.Enrollment.receive(player, args)
+        return
+    end
+    -- Next update: the server rolled a Resolve-0 shift yell; this plays its
+    -- audible half (the world sound was already made on the server).
+    -- Next update: the Frenzy Dream (sound cue, clothes sync, teleport, get-up).
+    if command == "FrenzyDream" then
+        if WTAGarou.FrenzyDream and WTAGarou.FrenzyDream.clientReceive then
+            WTAGarou.FrenzyDream.clientReceive(player, args)
+        end
+        return
+    end
+    -- Next update: the Frenzy state (the server starts and ends it, this queues the actions).
+    if command == "Frenzy" then
+        if WTAGarou.Frenzy and WTAGarou.Frenzy.clientReceive then
+            WTAGarou.Frenzy.clientReceive(player, args)
+        end
+        return
+    end
+    if command == "ShiftYell" then
+        local SS = WTAGarou.ShiftSoundsRuntime
+        if SS and SS.onYell then SS.onYell(player, args) end
         return
     end
     -- 0.5.2: a human never runs a shift, countdown or strip, even if an
@@ -352,7 +387,7 @@ local function handleServerCommand(module, command, args, directPlayer)
             if src == "pact" then lead = "Selene's pact has claimed its due."
             elseif src == "water" then lead = "The moonlit water carried the curse." end
             if ui and ui.pushNotice then
-                ui:pushNotice(lead .. " You are a werewolf now. Cat's Eyes, Fast Healer and Hearty Appetite came with it.")
+                ui:pushNotice(lead .. " You are a werewolf now. Cat's Eyes, Fast Healer, Keen Hearing and Hearty Appetite came with it.")
             end
         end
         if WTAGarou.Tutorial and WTAGarou.Tutorial.maybeShow then WTAGarou.Tutorial.maybeShow(player) end
@@ -410,13 +445,16 @@ local function handleServerCommand(module, command, args, directPlayer)
                 args.form,
                 args.seconds or 5.0,
                 args.previousForm or "Homid",
-                args.shiftVisualToken
+                args.shiftVisualToken,
+                args.forced == true
             )
         end
         return
     end
 
     if command == "TransformCompleted" or command == "TransformForced" then
+        -- 0.5.9: the server finished or replaced the change, nothing is owed.
+        if WTAGarou.Channel and WTAGarou.Channel.release then WTAGarou.Channel.release(player) end
         if command == "TransformForced" then
             -- Server changed the form outright (Crinos ran dry). Drop any
             -- channel in flight so its confirm/cancel cannot fight the server.
@@ -617,6 +655,10 @@ local function handleServerCommand(module, command, args, directPlayer)
     end
 
     if command == "TransformDenied" then
+        -- A refused forced confirm is finished by the server, so stop retrying.
+        if WTAGarou.Channel and WTAGarou.Channel.release and args.reason ~= "reservation_expired" then
+            WTAGarou.Channel.release(player)
+        end
         if WTAGarou.ShiftScale then WTAGarou.ShiftScale.denied(player) end
         if WTAGarou.ShiftGore then WTAGarou.ShiftGore.denied(player) end
         if WTAGarou.TestPanel then

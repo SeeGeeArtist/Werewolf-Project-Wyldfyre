@@ -24,7 +24,7 @@ All cosmetic rows below Confirm in [b]Werewolf Startup[/b] save immediately, syn
 [list]
 [*][b]Berzerker Tail[/b]: now defaults [b]On[/b] (toggle between [b]Tail[/b] and [b]No tail[/b]).
 [*][b]Berzerker Legs[/b]: toggle between [b]Digitigrade[/b] (default; hides lower-body clothing and footwear, now including worn tights and lower-leg wraps) and [b]Human legs[/b] (keeps human legs, footwear and lower-body clothing visible).
-[*][b]Near-Human Head[/b] (born Garou): toggle between [b]Human head[/b] (default; layers coat-matched body fur over your human skin while keeping your face, hair, glasses and hats intact) and [b]Wolf head[/b] (applies the wolf head and fitted headwear scaling to Near-Human form, with independent per-form [code]wolfHeadScale[/code] tuning in Definitions).
+[*][b]Near-Human Head[/b] (born Garou): toggle between [b]Human head[/b] (default; layers coat-matched body fur over your human skin while keeping your face, hair, glasses and hats intact) and [b]Wolf head[/b] (applies the wolf head and fitted headwear scaling to Near-Human form, with independent per-form [b]wolfHeadScale[/b] tuning in Definitions).
 [*]Changing any of the three beast cosmetic toggles plays the shift whoosh with a 1-second cooldown.
 [/list]
 
@@ -37,7 +37,7 @@ All cosmetic rows below Confirm in [b]Werewolf Startup[/b] save immediately, syn
 [h3]Sandbox Options and Hunter's Guide[/h3]
 [list]
 [*]New [b]WTAGarou[/b] Sandbox options let solo players and server hosts independently toggle born [b]Werewolf[/b], [b]Cursed Werewolf[/b], existing-character opt-in, [b]cursed bites[/b] (and bite chance), [b]Selene's pact[/b], and the [b]moonlit water curse[/b]. Run pure World-of-Darkness Garou, a classic cursed-werewolf outbreak, or both together.
-[*]Human characters now receive a [b]Hunter's Guide[/b] tailored to the werewolf types and curse methods enabled on that server, plus silver crafting. Reopen your character's guide anytime with [code]/garou guide[/code].
+[*]Human characters now receive a [b]Hunter's Guide[/b] tailored to the werewolf types and curse methods enabled on that server, plus silver crafting. Reopen your character's guide anytime with [b]/garou guide[/b].
 [/list]
 
 [h3]Other Changes and Fixes[/h3]

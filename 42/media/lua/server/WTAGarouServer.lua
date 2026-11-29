@@ -59,6 +59,9 @@ require "WTAGarouLycanthropy"
 require "WTAGarouCrinosBurstServer"
 require "WTAGarouVehicleShiftServer"
 require "WTAGarouPaws"
+require "WTAGarouShiftYell"
+require "WTAGarouFrenzyDream"
+require "WTAGarouFrenzy"
 
 local function completedShiftEffects(player,previous,target,forced)
     if WTAGarou.CrinosBurst then
@@ -360,6 +363,83 @@ end
 -- ---------------------------------------------------------------------------
 -- Forced shifts.
 -- ---------------------------------------------------------------------------
+-- Apply the reserved change for real. Used when the client confirms the
+-- channel (TransformConfirm) and when a forced channel was lost and the server
+-- finishes it on its own. `lost` only changes the log line.
+-- Next update: the Resolve-0 yell roll (see WTAGarouShiftYell.lua). Called
+-- right after the server accepts any shift channel, voluntary or forced.
+local function rollShiftYell(p, d, seconds, target)
+    local Y = WTAGarou.ShiftYell
+    if not (Y and Y.begin) then return end
+    local level = WTAGarou.ResolveLevelOf and WTAGarou.ResolveLevelOf(p) or 0
+    local ok, err = pcall(Y.begin, p, level, seconds, d.form, target)
+    if not ok then print("[WTAGarou][ShiftYell] roll failed: " .. tostring(err)) end
+end
+
+local function completeReservedShift(player, d, target, now, lost)
+    local previousForm = d.form
+    local forced = d.pendingForced and true or false
+    local cost = tonumber(d.pendingCost) or 0
+    if WTAGarou.ShiftYell and WTAGarou.ShiftYell.cancel then WTAGarou.ShiftYell.cancel(player) end
+    -- Next update: the locked first cursed change has landed.
+    if forced and d.cursedActive and target ~= WTAGarou.BaseForm(d) then d.cursedFirstShiftDone = true end
+    if lost then cost = math.min(cost, math.max(tonumber(d.rage) or 0, 0)) end
+    WTAGarou.AddRage(player, -cost)
+    d.form          = target
+    d.formChangedAt = now
+    d.isFrenzied    = forced and target ~= WTAGarou.BaseForm(d)   -- 0.5.5: a forced return is no frenzy
+    d.crinosCountdownAt = nil
+    if target == WTAGarou.BaseForm(d) then d.depletedSince = nil end
+    d.pendingForm, d.pendingFrom, d.pendingCost, d.pendingExpiresAt, d.pendingForced = nil, nil, nil, nil, nil
+    applyFormBuffs(player)
+    if lost then
+        print("[WTAGarou][Rage] forced channel to " .. tostring(target) .. " was lost; the server finished it")
+    end
+
+    sendTo(player, "TransformCompleted", { form = target, previousForm = previousForm, forced = forced,
+        strip = serverStrip(player, target, forced) })
+    -- 0.5.4: the first forced change brings a hidden curse to light.
+    if forced and WTAGarou.LycanHidden(player) and WTAGarou.Lycanthropy and WTAGarou.Lycanthropy.reveal then
+        WTAGarou.Lycanthropy.reveal(player, d, "first_change")
+    end
+    sendTo(player, "RageSync", rageSyncArgs(d))
+    completedShiftEffects(player, previousForm, target, forced)
+    -- 0.5.0: a small Resolve reward for a COMPLETED voluntary shift, at
+    -- most one per SHIFT_COOLDOWN_S. Forced shifts and cancels give nothing.
+    if not forced then
+        WTAGarou.AwardResolve(player, d, target == "Crinos" and "CRINOS_SHIFT" or "SHIFT", now)
+    end
+end
+
+-- A forced reservation must never be left hanging. A forced change cannot be
+-- cancelled by the player, so if its channel is lost (the client never
+-- confirmed, the action was cleared, a confirm was refused) the server
+-- finishes the change itself once the reservation runs out, or drops a
+-- reservation that has no form. Without this a lost forced channel froze the
+-- Rage engine: the countdown never started again.
+local function recoverForcedReservation(p, d, now)
+    if not d.pendingForced then return false end
+    if not d.pendingForm then
+        d.pendingFrom, d.pendingCost, d.pendingExpiresAt, d.pendingForced = nil, nil, nil, nil
+        print("[WTAGarou][Rage] cleared a forced reservation that had no form")
+        sendTo(p, "RageSync", rageSyncArgs(d))
+        return true
+    end
+    if now <= (d.pendingExpiresAt or 0) then return false end
+    local target = d.pendingForm
+    if target == d.form then
+        d.pendingForm, d.pendingFrom, d.pendingCost, d.pendingExpiresAt, d.pendingForced = nil, nil, nil, nil, nil
+        sendTo(p, "RageSync", rageSyncArgs(d))
+        return true
+    end
+    -- A lost 0-Rage return to the base form is finished by DepletedCheck.
+    if target == WTAGarou.BaseForm(d) and (tonumber(d.rage) or 0) < (WTAGarou.Rage.DEPLETED_BELOW or 0.000001) then
+        return false
+    end
+    completeReservedShift(p, d, target, now, true)
+    return true
+end
+
 -- At 0 Rage return to this character's true form, no channel or cost.
 local function forceDepletedShift(p, d, now)
     local prev = d.form
@@ -375,23 +455,27 @@ local function forceDepletedShift(p, d, now)
 end
 
 -- 100 Rage held for FORCE_CRINOS_SECONDS: reserve Crinos with the short
--- forced channel. The client runs the 0.25 s channel and confirms as usual.
+-- forced channel. The client runs the channel and confirms as usual.
 -- 0.5.4: a cursed werewolf is forced into its selected form, free.
 local function forceCrinosShift(p, d, now)
-    d.crinosCountdownAt = nil
-    local seconds = WTAGarou.Rage.FORCE_CRINOS_CHANNEL or 0.25
-    -- 0.5.5: every cursed change is a static channel (2 s), long enough for
-    -- the bone and voice cues to play.
-    if d.cursedActive then seconds = WTAGarou.Cursed.SHIFT_SECONDS or 2 end
+    -- 0.5.10: every forced change, Garou or cursed, channels for the Resolve
+    -- base time (3 s at level 0, 2 s at 6, 1.5 s at 10): no buffer, no moon.
+    -- Next update: a cursed werewolf's FIRST change is locked at six seconds
+    -- (WTAGarou.ForcedShiftSecondsFor); its reservation outlasts the channel.
+    local firstCursed = WTAGarou.CursedFirstShift and WTAGarou.CursedFirstShift(d) or false
+    local seconds = WTAGarou.ForcedShiftSecondsFor(WTAGarou.ResolveLevelOf and WTAGarou.ResolveLevelOf(p) or 0, d)
     local target = d.cursedActive and WTAGarou.CursedForm(d) or "Crinos"
     d.pendingForm      = target
     d.pendingFrom      = d.form
     d.pendingCost      = d.cursedActive and 0 or (WTAGarou.GetForm("Crinos").rageCost or 0)
     d.pendingForced    = true
-    d.pendingExpiresAt = now + 6
+    d.pendingExpiresAt = firstCursed and (now + math.ceil(seconds) + 5) or (now + 6)
+    -- Only now is the timer spent: the form is already chosen and reserved.
+    d.crinosCountdownAt = nil
     print("[WTAGarou][Rage] full Rage held; forcing " .. target .. (d.cursedActive and " (cursed)" or ""))
     sendTo(p, "TransformAccepted",
         { form = target, seconds = seconds, previousForm = d.form, forced = true })
+    rollShiftYell(p, d, seconds, target)
 end
 
 -- 0.4.21: the Resist cycle. d.resists counts successful Resists since Rage
@@ -422,7 +506,16 @@ end
 
 local function updateCrinosCountdown(p, d, now)
     local R = WTAGarou.Rage
+    if recoverForcedReservation(p, d, now) then return end
     local below = R.FORCE_CRINOS_CANCEL_BELOW or 95
+    -- Next update: a Frenzy Dream owns the sleeper; no forced Crinos meanwhile.
+    if WTAGarou.FrenzyDream and WTAGarou.FrenzyDream.isActive and WTAGarou.FrenzyDream.isActive(p) then
+        if d.crinosCountdownAt then
+            d.crinosCountdownAt = nil
+            sendTo(p, "CrinosCountdownCancelled", { reason = "dream" })
+        end
+        return
+    end
     -- 0.5.4: a cursed werewolf in any wolf form is already taken.
     if d.form == "Crinos" or d.pendingForced
         or (d.cursedActive and d.form ~= nil and d.form ~= "Homid") then
@@ -599,11 +692,9 @@ function WTAGarou.DepletedCheck(p, d, now)
     local hold = tonumber(R.DEPLETED_HOLD_S) or 0
     d.depletedSince = d.depletedSince or now
     if (now - d.depletedSince) < hold or (now - (d.formChangedAt or 0)) < hold then return false end
-    -- 0.5.5 / 0.5.8: both cursed and born werewolves channel back to their
-    -- Origin form over 2 s by default (Cursed.SHIFT_SECONDS / Rage.DEPLETED_SHIFT_SECONDS).
-    local seconds = d.cursedActive and (WTAGarou.Cursed.SHIFT_SECONDS or 2)
-        or tonumber(R.DEPLETED_SHIFT_SECONDS)
-    if seconds == nil then seconds = 2 end
+    -- 0.5.5 / 0.5.8 / 0.5.10: both cursed and born werewolves channel back to
+    -- their Origin form for the Resolve base time, like any other shift.
+    local seconds = WTAGarou.ForcedShiftSeconds(WTAGarou.ResolveLevelOf and WTAGarou.ResolveLevelOf(p) or 0)
     if seconds > 0 then
         if d.pendingForced then return false end   -- a forced change is already in flight
         d.rage = 0
@@ -614,6 +705,7 @@ function WTAGarou.DepletedCheck(p, d, now)
             .. base .. (d.cursedActive and " (cursed)" or ""))
         sendTo(p, "TransformAccepted", { form = base, seconds = seconds, previousForm = d.form,
             forced = true, reason = "rage_depleted" })
+        rollShiftYell(p, d, seconds, base)
         return true
     end
     d.rage = 0
@@ -918,6 +1010,20 @@ local function rageUpdate(p)
     end
     d.cursedActive = WTAGarou.IsCursed and WTAGarou.IsCursed(p) or false
     if d.cursedActive then cursedInit(p, d) end
+    if WTAGarou.ShiftYell and WTAGarou.ShiftYell.step then WTAGarou.ShiftYell.step(p, now) end
+    -- Next update: the Frenzy Dream (sleep at high Rage / under the moon).
+    if WTAGarou.FrenzyDream and WTAGarou.FrenzyDream.step then
+        local okDream, err = pcall(WTAGarou.FrenzyDream.step, p, d, now)
+        if not okDream then print("[WTAGarou][FrenzyDream] step failed: " .. tostring(err)) end
+    end
+    -- Next update: the Frenzy state (random queued actions at extreme Rage or hunger).
+    if WTAGarou.Frenzy and WTAGarou.Frenzy.step then
+        local dreaming = WTAGarou.FrenzyDream and WTAGarou.FrenzyDream.isActive and WTAGarou.FrenzyDream.isActive(p) or false
+        local sleeping = false
+        pcall(function() sleeping = p:isAsleep() end)
+        local okFrenzy, ferr = pcall(WTAGarou.Frenzy.step, p, d, now, sleeping, dreaming)
+        if not okFrenzy then print("[WTAGarou][Frenzy] step failed: " .. tostring(ferr)) end
+    end
     if throttled then return end
     d.lastRageUpdateAt = now
     if WTAGarou.UpdateNightMoonExposure then WTAGarou.UpdateNightMoonExposure(p, d) end
@@ -1071,6 +1177,73 @@ local function isRangedWeapon(weapon)
 end
 WTAGarou.IsRangedWeapon = isRangedWeapon
 
+-- ---------------------------------------------------------------------------
+-- 0.5.9 combat trace. One line per Garou melee hit on a zombie (what the form
+-- bonus did to the zombie's health), a check a moment later (did the health
+-- stay down), and a line when a hit zombie dies. Bounded: the first
+-- CombatLog.MAX lines of a session. Every line says which machine wrote it
+-- (server, client or solo), because a multiplayer hit runs on both.
+-- ---------------------------------------------------------------------------
+local CombatLog = { lines = 0, MAX = 120, CHECK_MS = 400, pending = {}, hits = setmetatable({}, { __mode = "k" }) }
+WTAGarou.CombatLog = CombatLog
+local function clRole()
+    if type(isServer) == "function" and isServer() then return "server" end
+    if type(isClient) == "function" and isClient() then return "client" end
+    return "solo"
+end
+local function clNow() return type(getTimestampMs) == "function" and getTimestampMs() or 0 end
+function CombatLog.say(text)
+    if CombatLog.lines >= CombatLog.MAX then return end
+    CombatLog.lines = CombatLog.lines + 1
+    print("[WTAGarou][Combat] " .. clRole() .. " " .. tostring(text))
+    if CombatLog.lines >= CombatLog.MAX then print("[WTAGarou][Combat] log limit reached; later hits are not listed") end
+end
+local function clId(z)
+    local ok, id = pcall(function() return z:getOnlineID() end)
+    return ok and tostring(id) or "?"
+end
+local function clWeapon(weapon)
+    if not weapon then return "bare hands" end
+    local ok, t = pcall(function() return weapon:getFullType() end)
+    if ok and t then return tostring(t) end
+    ok, t = pcall(function() return weapon:getType() end)
+    return ok and tostring(t) or "unknown weapon"
+end
+local function clShove(attacker)
+    local ok, v = pcall(function() return attacker:isDoShove() and not attacker:isAimAtFloor() end)
+    return ok and v == true
+end
+local function clForm(attacker)
+    local ok, f = pcall(function() return WTAGarou.GetData(attacker).form end)
+    return ok and tostring(f) or "?"
+end
+-- Called once a moment after a logged hit: did the zombie's health stay put?
+function CombatLog.check(now)
+    for i = #CombatLog.pending, 1, -1 do
+        local e = CombatLog.pending[i]
+        if now >= e.at then
+            table.remove(CombatLog.pending, i)
+            local ok, hp = pcall(function() return e.z:getHealth() end)
+            local dead = false
+            pcall(function() dead = e.z:isDead() == true end)
+            if ok then
+                local verdict = dead and "dead" or (hp > e.expect + 0.05 and "HEALTH CAME BACK" or "stayed down")
+                CombatLog.say(string.format("check zombie %s: health %.2f (expected %.2f) -> %s", e.id, hp, e.expect, verdict))
+            end
+        end
+    end
+end
+function CombatLog.onDead(zombie)
+    local n = CombatLog.hits[zombie]
+    if n then CombatLog.say(string.format("zombie %s died after %d logged Garou hit(s)", clId(zombie), n)) end
+end
+if Events and Events.OnTick then
+    Events.OnTick.Add(function()
+        if #CombatLog.pending > 0 then CombatLog.check(clNow()) end
+    end)
+end
+if Events and Events.OnZombieDead then Events.OnZombieDead.Add(CombatLog.onDead) end
+
 local function applyMeleeSurplus(attacker, victim, weapon)
     if not attacker or not victim then return end
     if not instanceof(attacker, "IsoPlayer") then return end
@@ -1081,14 +1254,42 @@ local function applyMeleeSurplus(attacker, victim, weapon)
     -- 0.5.2: flat bonus per landed melee hit, armed or unarmed. Vanilla
     -- zombies have about 1.8-2.1 health (tough 3.5-3.8), so Crinos +1 is
     -- roughly half a normal zombie per hit on top of the vanilla damage.
+    -- A shove or unarmed attack does no vanilla damage at all (the engine
+    -- ignores it), so for those this bonus is the whole hit.
+    -- 0.5.9: the bonus must also work on the CLIENT. In multiplayer the
+    -- client that owns a zombie decides its health and its sync overwrites
+    -- the server's copy, so a bonus applied only on the server was lost
+    -- (playtest log: server health went back to the client's value a few
+    -- hits later, and the client line said bonus +0.00 because the player's
+    -- modData bonus is set only on the server). The form table is on both
+    -- sides, so read the bonus from the form when modData has none.
     local surplus = tonumber(attacker:getModData().WTAGarou_MeleeBonus) or 0
-    if surplus <= 0 then return end
-
-    pcall(function()
-        if victim.getHealth and victim.setHealth then
-            victim:setHealth(victim:getHealth() - surplus)
-        end
-    end)
+    if surplus == 0 then
+        local okF, form = pcall(function() return WTAGarou.GetData(attacker).form end)
+        local def = okF and form and WTAGarou.FormData and WTAGarou.FormData[form] or nil
+        surplus = def and tonumber(def.meleeBonus) or 0
+    end
+    local before
+    pcall(function() before = victim:getHealth() end)
+    if surplus > 0 then
+        pcall(function()
+            if victim.getHealth and victim.setHealth then
+                victim:setHealth(victim:getHealth() - surplus)
+            end
+        end)
+    end
+    -- Trace (0.5.9).
+    local after
+    pcall(function() after = victim:getHealth() end)
+    local n = (CombatLog.hits[victim] or 0) + 1
+    CombatLog.hits[victim] = n
+    CombatLog.say(string.format("%s %s hit zombie %s with %s (shove %s): bonus +%.2f, health %s -> %s, hit %d on this zombie",
+        tostring(attacker.getUsername and attacker:getUsername() or "?"), clForm(attacker), clId(victim),
+        clWeapon(weapon), tostring(clShove(attacker)), surplus,
+        before and string.format("%.2f", before) or "?", after and string.format("%.2f", after) or "?", n))
+    if after then
+        CombatLog.pending[#CombatLog.pending + 1] = { z = victim, id = clId(victim), expect = after, at = clNow() + CombatLog.CHECK_MS }
+    end
 end
 
 Events.OnHitZombie.Add(function(zombie, attacker, bodyPart, weapon)
@@ -1104,6 +1305,18 @@ if Events.OnWeaponHitCharacter then
     Events.OnWeaponHitCharacter.Add(function(attacker, target, weapon, damage)
         if attacker and instanceof(attacker, "IsoPlayer") then
             situationalRage(attacker, WTAGarou.Rage.ON_HIT_DEALT or 0)
+            -- 0.5.9 trace: the damage the engine is about to apply. A shove
+            -- or unarmed attack is flagged ignored: the engine then applies none.
+            if target and WTAGarou.HasGarouTrait(attacker) then
+                local kind = "target"
+                pcall(function()
+                    kind = (instanceof(target, "IsoZombie") and "zombie") or (instanceof(target, "IsoPlayer") and "player")
+                        or (instanceof(target, "IsoAnimal") and "animal") or "target"
+                end)
+                CombatLog.say(string.format("%s %s engine damage %.2f on a %s with %s%s", tostring(attacker.getUsername and attacker:getUsername() or "?"),
+                    clForm(attacker), tonumber(damage) or 0, kind, clWeapon(weapon),
+                    clShove(attacker) and " (shove: engine applies none)" or ""))
+            end
         end
         if target and instanceof(target, "IsoPlayer") then
             local reduc = target:getModData().WTAGarou_ArmorReduction or 0
@@ -1553,6 +1766,12 @@ local function handleClientCommand(module, command, player, args)
             print("[WTAGarou][Cursed] forced form selected: " .. target)
             sendTo(player, "CursedFormSelected", { form = target })
             sendTo(player, "RageSync", rageSyncArgs(d))
+            -- 0.5.9: choosing a form while the forced-change countdown runs
+            -- ends the wait. The change starts now, as if the timer hit zero.
+            if d.crinosCountdownAt and not d.pendingForced then
+                print("[WTAGarou][Cursed] form chosen during the countdown; forcing " .. target .. " now")
+                forceCrinosShift(player, d, getTimestamp())
+            end
             return
         end
         if d.form == target then
@@ -1584,7 +1803,7 @@ local function handleClientCommand(module, command, player, args)
                 width = admission and admission.width or 0 })
             return
         end
-        -- 0.5.0: body (pair + plateau curve, or the Crinos snap) cut by the
+        -- 0.5.0: body (Resolve base time + pair offset) cut by the
         -- moonlight on the skin, then the buffer seconds on top. Snapshotted
         -- here; the channel is not re-timed while it runs.
         local exposure = WTAGarou.UpdateMoonExposure and WTAGarou.UpdateMoonExposure(player, d) or 0
@@ -1606,6 +1825,7 @@ local function handleClientCommand(module, command, player, args)
             { form = target, seconds = seconds, previousForm = d.form,
               buffer = parts and parts.buffer or 0, shortfall = admission and admission.shortfall or 0,
               excess = admission and admission.excess or 0, moon = parts and parts.moon or 1 })
+        rollShiftYell(player, d, seconds, target)
         return
     end
 
@@ -1617,38 +1837,16 @@ local function handleClientCommand(module, command, player, args)
         end
         local now = getTimestamp()
         if now > (d.pendingExpiresAt or 0) then
-            d.pendingForm = nil
+            -- A forced reservation is not dropped: the Rage tick finishes it.
+            if not d.pendingForced then d.pendingForm = nil end
             sendTo(player, "TransformDenied", { reason = "reservation_expired" }); return
         end
         if d.rage < (d.pendingCost or 0) then
-            d.pendingForm = nil
+            d.pendingForm, d.pendingFrom, d.pendingCost, d.pendingExpiresAt, d.pendingForced = nil, nil, nil, nil, nil
             sendTo(player, "TransformDenied", { reason = "not_enough_rage" }); return
         end
 
-        local previousForm = d.form
-        local forced = d.pendingForced and true or false
-        WTAGarou.AddRage(player, -(d.pendingCost or 0))
-        d.form          = target
-        d.formChangedAt = now
-        d.isFrenzied    = forced and target ~= WTAGarou.BaseForm(d)   -- 0.5.5: a forced return is no frenzy
-        d.crinosCountdownAt = nil
-        if target == WTAGarou.BaseForm(d) then d.depletedSince = nil end
-        d.pendingForm, d.pendingFrom, d.pendingCost, d.pendingExpiresAt, d.pendingForced = nil, nil, nil, nil, nil
-        applyFormBuffs(player)
-
-        sendTo(player, "TransformCompleted", { form = target, previousForm = previousForm, forced = forced,
-            strip = serverStrip(player, target, forced) })
-        -- 0.5.4: the first forced change brings a hidden curse to light.
-        if forced and WTAGarou.LycanHidden(player) and WTAGarou.Lycanthropy and WTAGarou.Lycanthropy.reveal then
-            WTAGarou.Lycanthropy.reveal(player, d, "first_change")
-        end
-        sendTo(player, "RageSync", rageSyncArgs(d))
-        completedShiftEffects(player,previousForm,target,forced)
-        -- 0.5.0: a small Resolve reward for a COMPLETED voluntary shift, at
-        -- most one per SHIFT_COOLDOWN_S. Forced shifts and cancels give nothing.
-        if not forced then
-            WTAGarou.AwardResolve(player, d, target == "Crinos" and "CRINOS_SHIFT" or "SHIFT", now)
-        end
+        completeReservedShift(player, d, target, now)
         return
     end
 
@@ -1663,6 +1861,7 @@ local function handleClientCommand(module, command, player, args)
             return
         end
         if d.pendingForced then return end
+        if WTAGarou.ShiftYell and WTAGarou.ShiftYell.cancel then WTAGarou.ShiftYell.cancel(player) end
         d.pendingForm, d.pendingFrom, d.pendingCost, d.pendingExpiresAt, d.pendingForced = nil, nil, nil, nil, nil
         sendTo(player, "RageSync", rageSyncArgs(d))
         return
@@ -1796,6 +1995,26 @@ local function handleClientCommand(module, command, player, args)
             local ok = WTAGarou.Resolve and WTAGarou.Resolve.setLevel and WTAGarou.Resolve.setLevel(player, lvl)
             print("[WTAGarou][Debug] Resolve level -> " .. tostring(lvl) .. (ok and "" or " (server could not set it; the client applies it)"))
             sendTo(player, "ResolveSetLevel", { level = lvl })
+            return
+        end
+
+        -- Next update: Frenzy cheats. They ignore the sandbox toggles.
+        if command == "DebugFrenzyDream" then
+            if WTAGarou.FrenzyDream and WTAGarou.FrenzyDream.cheat then
+                WTAGarou.FrenzyDream.cheat(player, d)
+            end
+            return
+        end
+        if command == "DebugFrenzy" then
+            local F = WTAGarou.Frenzy
+            if F and F.start then
+                local dreaming = WTAGarou.FrenzyDream and WTAGarou.FrenzyDream.isActive and WTAGarou.FrenzyDream.isActive(player)
+                if dreaming or player:isAsleep() then
+                    print("[WTAGarou][Frenzy] cheat ignored: the player is asleep or dreaming")
+                else
+                    F.start(player, d, WTAGarou.NowSeconds(), tonumber(args.seconds) or F.seconds(), "cheat")
+                end
+            end
             return
         end
 

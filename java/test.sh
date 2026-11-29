@@ -19,6 +19,7 @@ java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" AnimatorRestore
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" WolfSeatedLookTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" StabilityTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" StealthTest
+java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" SavageVoiceTest
 java -ea -cp "$ZB:$JAR:$BUILD" CrinosAttackDiagnosticsTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" TraitsTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" StrideTest
@@ -37,6 +38,9 @@ java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" DebugConsoleTes
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" FurTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" DoorwayTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" PoiseTest
+java -ea -cp "$ZB:$JAR:$BUILD" HaloLiftTest
+java -ea -cp "$ZB:$JAR:$BUILD" OutlineDiagTest
+java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" wtagarou.visuals.SoundAuditTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" ToughnessTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" CrinosSwingTest
 java -ea -Djdk.attach.allowAttachSelf=true -cp "$ZB:$JAR:$BUILD" HowlMaskTest
@@ -65,3 +69,5 @@ if [[ -n "${PZ_JAR:-}" ]]; then
     "${JAVA_GAME:-java}" -ea -Djdk.attach.allowAttachSelf=true \
         -cp "$ZB:$JAR:$BUILD:$PZ_JAR" AttachmentMatrixTest
 fi
+java -ea -cp "$ZB:$JAR:$BUILD" wtagarou.visuals.SavageCorpsesTest
+java -ea -cp "$ZB:$JAR:$BUILD" OutlineDiagTest

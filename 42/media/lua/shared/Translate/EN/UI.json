@@ -1,8 +1,8 @@
 {
   "UI_trait_Garou": "Werewolf",
-  "UI_trait_GarouDesc": "You are Garou: a werewolf, kin to the wolf. <LINE> Rage builds as you suffer and as you kill, <LINE> and it buys you four other shapes: Near-Human, <LINE> the Berzerker war form, the Near-Wolf, and the Wolf. <LINE> Beast forms heal fast, purge the Knox virus from a bite, <LINE> carry in their jaws and cannot work a trigger or a tool. <LINE> Silver burns you, and a silver wound stops healing <LINE> until the burn is gone. <LINE> Fast Healer, Hearty Appetite and Cat's Eyes are included. <LINE> Pick your origin, coat and auspice on the Werewolf Startup panel.",
+  "UI_trait_GarouDesc": "You are Garou: a werewolf, kin to the wolf. <LINE> Rage builds as you suffer and as you kill, <LINE> and it buys you four other shapes: Near-Human, <LINE> the Berzerker war form, the Near-Wolf, and the Wolf. <LINE> Beast forms heal fast, purge the Knox virus from a bite, <LINE> carry in their jaws and cannot work a trigger or a tool. <LINE> Silver burns you, and a silver wound stops healing <LINE> until the burn is gone. <LINE> Fast Healer, Hearty Appetite, Cat's Eyes and Keen Hearing are included. <LINE> Pick your origin, coat and auspice on the Werewolf Startup panel.",
   "UI_trait_Cursed": "Cursed Werewolf",
-  "UI_trait_CursedDesc": "You carry the curse of the werewolf. <LINE> Moonlight fills you with Rage, and at full Rage the beast takes you. <LINE> You choose which beast, never when. <LINE> When the Rage runs out you revert to human. <LINE> Your attacks can possibly pass the curse to others. <LINE> Pick your coat on the Werewolf Startup panel.",
+  "UI_trait_CursedDesc": "You carry the curse of the werewolf. <LINE> Moonlight fills you with Rage, and at full Rage the beast takes you. <LINE> You choose which beast, never when. <LINE> When the Rage runs out you revert to human. <LINE> Your attacks can possibly pass the curse to others. <LINE> Fast Healer, Hearty Appetite, Cat's Eyes and Keen Hearing are included. <LINE> Pick your coat on the Werewolf Startup panel.",
 
   "UI_optionscreen_binding_WTAGarou": "Werewolf",
   "UI_optionscreen_binding_WTAGarou_ToggleRagePanel": "Toggle Rage panel",

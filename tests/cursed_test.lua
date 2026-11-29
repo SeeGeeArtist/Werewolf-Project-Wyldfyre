@@ -32,7 +32,10 @@ CharacterStat = { ENDURANCE = "Endurance", ZOMBIE_INFECTION = "ZombieInfection",
 local sent = {}
 WTAGarou = WTAGarou or {}
 WTAGarou.Net = {
-    ToClient = function(p, cmd, args) table.insert(sent, { cmd = cmd, args = args }) end,
+    ToClient = function(p, cmd, args)
+        table.insert(sent, { cmd = cmd, args = args })
+        if PROBE then PROBE(cmd) end
+    end,
     ToServer = function() end,
     RegisterClientHandler = function() end,
     RegisterServerHandler = function() end,
@@ -116,7 +119,8 @@ end
 -- Traits and moon fixtures.
 WTAGarouTraits = { Garou = "garou", Cursed = "cursed" }
 CharacterTrait = { FAST_HEALER = "fast", HEARTY_APPETITE = "hungry", NIGHT_VISION = "eyes",
-    SLOW_HEALER = "slow", LIGHT_EATER = "light" }
+    SLOW_HEALER = "slow", LIGHT_EATER = "light",
+    KEEN_HEARING = "keen", DEAF = "deaf", HARD_OF_HEARING = "hoh" }
 local function withTraits(p, traits)
     p.traits = traits or {}
     function p:hasTrait(t) return self.traits[t] == true end
@@ -146,6 +150,7 @@ SandboxVars = { WTAGarou = {} }
 dofile(root .. "/42/media/lua/shared/WTAGarouDefinitions.lua")
 dofile(root .. "/42/media/lua/shared/WTAGarouState.lua")
 dofile(root .. "/42/media/lua/shared/WTAGarouResolve.lua")
+dofile(root .. "/42/media/lua/shared/WTAGarouShiftYell.lua")
 WTAGarou.Slots = { enforce = function() end }
 WTAGarou.CrinosBurst = { onCompleted = function() end, onRoar = function() end }
 dofile(root .. "/42/media/lua/server/WTAGarouServer.lua")
@@ -238,20 +243,57 @@ WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Glabro
 check(lastOf("TransformDenied") and lastOf("TransformDenied").reason == "cursed_form_unavailable", "Glabro refused")
 WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Homid" })
 check(lastOf("TransformDenied").reason == "cursed_form_unavailable", "Homid is not a selectable shift")
-WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Hispo" })
-check(d.cursedForm == "Hispo" and d.form == "Homid" and not d.pendingForm and lastOf("CursedFormSelected"), "select Hispo without shifting")
--- Resist still works.
+-- Resist first (it stops the countdown), then pick with no countdown running.
 WTAGarou.HandleClientCommand("WTAGarou", "ResistRequest", p, {})
 check(not d.crinosCountdownAt and (d.resists or 0) == 1, "Resist stops the cursed countdown")
+WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Hispo" })
+check(d.cursedForm == "Hispo" and d.form == "Homid" and not d.pendingForm and lastOf("CursedFormSelected"), "select Hispo without shifting")
 -- Wait out the rest, then the forced shift into the selected form, free.
 for _ = 1, 400 do
     clock = clock + 1; WTAGarou.RageTick(p, d, clock)
     if d.pendingForm then break end
 end
 check(d.pendingForm == "Hispo" and d.pendingForced and d.pendingCost == 0, "forced into the selected form at no cost")
-check(lastOf("TransformAccepted") and lastOf("TransformAccepted").seconds == 2, "0.5.5: the forced cursed channel is 2 s")
+check(lastOf("TransformAccepted") and lastOf("TransformAccepted").seconds == 6, "next update: the FIRST cursed change is a locked 6 s channel")
+check(d.pendingExpiresAt >= getTimestamp() + 6 + 5, "the 6 s reservation outlasts its channel (lag grace)")
+check(d.cursedFirstShiftDone ~= true, "the first-shift flag waits for the change to land")
+check(WTAGarou.ShiftYell.pending[p] ~= nil and WTAGarou.ShiftYell.pending[p].target == "Hispo",
+    "next update: the accepted Resolve-0 cursed channel was rolled for a yell (the test clock rolls 0 = a hit)")
+-- Locked: Resolve does not shorten the first one, and a Resolve-0 roll cannot change it.
+do
+    local realLevel = WTAGarou.ResolveLevelOf
+    WTAGarou.ResolveLevelOf = function() return 10 end
+    check(WTAGarou.ForcedShiftSecondsFor(10, d) == 6, "Resolve 10 still channels the first cursed change for 6 s")
+    check(WTAGarou.ForcedShiftSecondsFor(10, { cursedActive = true, cursedFirstShiftDone = true }) == 1.5, "after the first, Resolve 10 is back to 1.5 s")
+    check(WTAGarou.ForcedShiftSecondsFor(0, { cursedActive = false }) == 3, "a Garou's forced change is untouched (3 s)")
+    WTAGarou.ResolveLevelOf = realLevel
+end
+-- 0.5.10: the cursed get the same Resolve shift-speed perk on their forced changes.
+do
+    local snap = {}; for k, v in pairs(d) do snap[k] = v end
+    local realLevel = WTAGarou.ResolveLevelOf
+    for _, case in ipairs({ { 0, 3.0 }, { 6, 2.0 }, { 10, 1.5 } }) do
+        WTAGarou.ResolveLevelOf = function() return case[1] end
+        d.cursedFirstShiftDone = true
+        d.form = "Homid"; d.rage = 100; d.cursedForm = "Hispo"
+        d.pendingForm, d.pendingFrom, d.pendingCost, d.pendingForced = nil, nil, nil, nil
+        d.crinosCountdownAt = clock - 100; d.crinosCountdownSeconds = 10; d.resists = 0; d.resistRestUntil = nil
+        sent = {}; clock = clock + 1; WTAGarou.RageTick(p, d, clock)
+        local a2 = lastOf("TransformAccepted")
+        check(a2 and a2.forced == true and a2.form == "Hispo", "cursed forced change starts at Resolve " .. case[1])
+        close(a2.seconds, case[2], "cursed forced channel at Resolve " .. case[1])
+    end
+    WTAGarou.ResolveLevelOf = realLevel
+    for k in pairs(d) do d[k] = nil end
+    for k, v in pairs(snap) do d[k] = v end
+end
 WTAGarou.HandleClientCommand("WTAGarou", "TransformConfirm", p, { form = "Hispo" })
 check(d.form == "Hispo" and d.rage == 100, "now Hispo, Rage untouched by the shift")
+d.cursedFirstShiftDone = nil   -- the snapshot above was taken before the flag could be set; re-check it lands
+d.pendingForm, d.pendingForced, d.pendingCost, d.pendingExpiresAt = "Lupus", true, 0, getTimestamp() + 10
+WTAGarou.HandleClientCommand("WTAGarou", "TransformConfirm", p, { form = "Lupus" })
+check(d.cursedFirstShiftDone == true, "the first-shift flag is set when a forced cursed change lands")
+d.form = "Hispo"
 -- In form under the moon: holds. In cover: drains to human.
 tickFor(5, p, d)
 check(d.rage >= 99, "clear full moon keeps the beast fed")
@@ -260,8 +302,8 @@ for _ = 1, 110 do
     clock = clock + 1; WTAGarou.RageTick(p, d, clock)
     if d.pendingForm == "Homid" then break end
 end
-check(d.pendingForm == "Homid" and d.pendingForced and lastOf("TransformAccepted").seconds == 2
-    and lastOf("TransformAccepted").reason == "rage_depleted", "0.5.5: drained Hispo channels back to human over 2 s")
+check(d.pendingForm == "Homid" and d.pendingForced and lastOf("TransformAccepted").seconds == 3
+    and lastOf("TransformAccepted").reason == "rage_depleted", "0.5.10: drained Hispo channels back to human over the 3 s base")
 tickFor(1, p, d)
 check(d.form == "Hispo" and d.pendingForm == "Homid", "the return reservation is not doubled while it runs")
 d.pendingExpiresAt = getTimestamp() + 10
@@ -274,6 +316,89 @@ check(d.pendingForm == "Homid", "Lupus at 0 reserves the return")
 d.pendingExpiresAt = clock - 1
 tickFor(1, p, d)
 check(d.form == "Homid" and not d.pendingForm, "an expired return reservation reverts at once")
+
+-- 0.5.9: choosing a form while the countdown runs ends the wait.
+d.form = "Homid"; d.rage = 100; d.pendingForm, d.pendingForced = nil, nil
+d.crinosCountdownAt = nil; d.resists = 0; d.resistRestUntil = nil; d.cursedForm = "Crinos"
+night = 1; p.outside = true
+tickFor(1, p, d)
+check(d.crinosCountdownAt, "countdown running before the pick")
+sent = {}
+-- Order: the picked form is stored and reserved before the timer is spent.
+local atAccept
+PROBE = function(cmd)
+    if cmd == "TransformAccepted" then
+        atAccept = { form = d.cursedForm, pending = d.pendingForm, countdown = d.crinosCountdownAt }
+    end
+end
+WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Lupus" })
+PROBE = nil
+check(atAccept and atAccept.form == "Lupus" and atAccept.pending == "Lupus" and atAccept.countdown == nil,
+    "the form is selected and reserved, then the timer is spent, before the client is told")
+check(d.cursedForm == "Lupus" and d.pendingForm == "Lupus" and d.pendingForced and d.pendingCost == 0
+    and not d.crinosCountdownAt, "picking during the countdown forces the change now")
+check(lastOf("TransformAccepted") and lastOf("TransformAccepted").form == "Lupus"
+    and lastOf("TransformAccepted").seconds == 3, "the forced change uses the normal 3 s base channel")
+WTAGarou.HandleClientCommand("WTAGarou", "TransformConfirm", p, { form = "Lupus" })
+check(d.form == "Lupus", "confirmed into the picked form")
+-- A second pick while the change is already reserved does not restart it.
+d.form = "Homid"; d.pendingForm, d.pendingForced = nil, nil; d.crinosCountdownAt = clock
+WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Hispo" })
+sent = {}
+WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = "Crinos" })
+check(d.pendingForm == "Hispo" and not lastOf("TransformAccepted"), "a pick during a reserved change does not restart it")
+d.pendingForm, d.pendingForced, d.form = nil, nil, "Homid"
+
+-- 0.5.9: a forced change cannot be cancelled. If its channel is lost anyway,
+-- the server finishes the change itself and the Rage engine recovers.
+local function startForcedPick(form)
+    d.form = "Homid"; d.rage = 100; d.pendingForm, d.pendingForced, d.pendingFrom = nil, nil, nil
+    d.pendingCost, d.pendingExpiresAt = nil, nil
+    d.crinosCountdownAt = clock; d.resists = 0; d.resistRestUntil = nil; d.cursedForm = "Crinos"
+    d.formChangedAt = 0
+    night = 1; p.outside = true
+    WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", p, { form = form })
+    check(d.pendingForm == form and d.pendingForced, "forced pick reserved " .. form)
+end
+startForcedPick("Lupus")
+sent = {}
+WTAGarou.HandleClientCommand("WTAGarou", "TransformCancel", p, { form = "Lupus" })
+check(d.pendingForm == "Lupus" and d.pendingForced, "a cancel does not drop a forced reservation")
+tickFor(3, p, d)
+check(d.form == "Homid" and d.pendingForm == "Lupus", "still waiting inside the reservation window")
+for _ = 1, 12 do
+    clock = clock + 1; WTAGarou.RageTick(p, d, clock)
+    if d.form == "Lupus" then break end
+end
+check(d.form == "Lupus" and not d.pendingForm and not d.pendingForced, "a lost forced channel is finished by the server")
+check(lastOf("TransformCompleted") and lastOf("TransformCompleted").form == "Lupus"
+    and lastOf("TransformCompleted").forced == true, "the client is told the forced change completed")
+check(d.rage >= 99, "a cursed forced change costs no Rage")
+
+-- Confirm refused after expiry: the forced reservation survives for the tick.
+startForcedPick("Hispo")
+d.pendingExpiresAt = getTimestamp() - 1
+WTAGarou.HandleClientCommand("WTAGarou", "TransformConfirm", p, { form = "Hispo" })
+check(lastOf("TransformDenied") and lastOf("TransformDenied").reason == "reservation_expired"
+    and d.pendingForm == "Hispo" and d.pendingForced, "a late confirm is refused but keeps the forced reservation")
+tickFor(1, p, d)
+check(d.form == "Hispo" and not d.pendingForm, "the tick completes it")
+
+-- A forced flag with no form cannot freeze the engine.
+d.form = "Homid"; d.rage = 100; d.pendingForm, d.pendingFrom, d.pendingCost = nil, nil, nil
+d.pendingForced = true; d.pendingExpiresAt = getTimestamp() + 5
+d.crinosCountdownAt = nil; d.formChangedAt = 0; night = 1; p.outside = true
+tickFor(2, p, d)
+check(not d.pendingForced and d.crinosCountdownAt, "a stale forced flag is cleared and the countdown starts again")
+
+-- Recovery works end to end: lost channel, then the next 100 Rage still counts down.
+startForcedPick("Crinos")
+tickFor(8, p, d)
+check(d.form == "Crinos" and not d.pendingForced, "lost Crinos channel finished")
+d.form = "Homid"; d.rage = 100; d.crinosCountdownAt = nil; d.formChangedAt = 0
+tickFor(2, p, d)
+check(d.crinosCountdownAt, "the countdown runs again after a recovered change")
+d.pendingForm, d.pendingForced, d.form, d.crinosCountdownAt = nil, nil, "Homid", nil
 
 -- 0.5.5: human-form descent, threshold mode.
 local C = WTAGarou.Cursed

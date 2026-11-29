@@ -23,6 +23,7 @@ public final class WTAGarouJava {
     public static void clear(Object character) {
         if (character != null) {
             ShiftGoreRuntime.clear(character);
+            HaloLiftRuntime.clear(character);
             CrinosCosmetics.clear(character);
             if (WolfRuntime.retainDyingWolf(character)) {
                 CombatRuntime.enable(character, false);
@@ -61,6 +62,7 @@ public final class WTAGarouJava {
         DoorwayRuntime.clearAll();
         CrowdChargeRuntime.clearAll();
         StealthRuntime.clearAll();
+        SavageRuntime.clearAll();
         TraitsRuntime.clearAll();
         StrideRuntime.clearAll();
     }
@@ -85,6 +87,26 @@ public final class WTAGarouJava {
     public static boolean setFallSound(Object character, String sound) {
         return StealthRuntime.setFallSound(character, sound);
     }
+    /** Savage Werewolves (zombie hosts): no alerted turn, no zombie moans, form sounds. */
+    public static boolean markSavage(Object zombie, String growl, String attack, String hurt) {
+        return SavageRuntime.mark(zombie, growl, attack, hurt);
+    }
+    /** Savage Wolf / Near-Wolf died: draw the corpse as a wolf (see SavageCorpses). */
+    public static void markSavageCorpse(double x, double y, double z, String variant, String coat, double scale) {
+        SavageCorpses.add(x, y, (int) Math.floor(z), variant, coat, (float) scale);
+    }
+    public static void forgetSavageCorpse(double x, double y) { SavageCorpses.forget(x, y); }
+    public static void clearSavage(Object zombie) { SavageRuntime.clear(zombie); }
+    public static String savageStatus() { return SavageRuntime.status(); }
+    /** Next update, log-only sound audit (SoundAudit): the form to file this character's sounds under. */
+    public static void setAuditForm(Object character, String form) { SoundAudit.setForm(character, form); }
+    /** Next update: log-only; a mod sound played at a world spot (see SoundAudit.recordWorld). */
+    public static void auditWorldSound(String sound) { SoundAudit.recordWorld(sound); }
+    public static String soundAuditReport() { return SoundAudit.printReport(true); }
+    public static String soundAuditStatus() { return SoundAudit.status(); }
+    /** Beast-form pain gate shared with the Lua pain bark: true = may play now. */
+    public static boolean claimPain(Object character) { return BeastVoiceRuntime.claimPain(character); }
+    public static String beastVoiceStatus() { return BeastVoiceRuntime.status(); }
     public static void clearStealth(Object character) { StealthRuntime.clear(character); }
     public static boolean consumeCrinosRoar(Object character) { return StealthRuntime.consumeRoar(character); }
 
@@ -109,6 +131,8 @@ public final class WTAGarouJava {
     /** 0.4.39: Crinos/Hispo flag for BaseVehicle.isEnterBlocked and the window-climb smash. */
     public static boolean setBulkForm(Object character, boolean bulk) { return BulkFormRuntime.set(character, bulk); }
     public static boolean setFurInsulation(Object character, double floor) { return FurRuntime.set(character, floor); }
+    /** Next update: screen pixels (zoom 1) to raise the halo/name text over a big form (0 clears). */
+    public static boolean setHaloLift(Object character, double pixels) { return HaloLiftRuntime.set(character, pixels); }
     /** 0.4.40: extra metres a dragged corpse sits ahead of a wolf-form grappler (0 clears). */
     public static boolean setGrappleForward(Object character, double metres) { return WolfGrappleRuntime.setForward(character, metres); }
     /** 0.4.44: total distance for a shoulders grab from the ground (0 clears). */

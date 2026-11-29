@@ -141,9 +141,19 @@ for clip in clips:
 for name in ("WTAGarou_Howl", "WTAGarou_CrinosGrowl", "WTAGarou_CrinosRoar", "WTAGarou_WolfStep",
              "WTAGarou_WolfBark", "WTAGarou_WolfGrowl", "WTAGarou_WolfAttack", "WTAGarou_WolfFallOver",
              "WTAGarou_WolfSniff", "WTAGarou_WolfDeath", "WTAGarou_HispoBark", "WTAGarou_HispoGrowl",
-             "WTAGarou_FormShift", "WTAGarou_CrinosShift", "WTAGarou_CrinosShiftTimer"):
+             "WTAGarou_FormShift", "WTAGarou_CrinosShift", "WTAGarou_CrinosShiftTimer",
+             "WTAGarou_CrinosPain", "WTAGarou_CrinosAttack"):
     check(f"sound {name}\n" in sounds, f"sound entry {name}")
 check("sound WTAGarou_Growl\n" not in sounds, "old WTAGarou_Growl entry retired")
+def sound_block(name):
+    i = sounds.index(f"sound {name}\n")
+    j = sounds.find("\n    sound ", i + 1)
+    return sounds[i:j if j > 0 else len(sounds)]
+pain_b, attack_b, roar_b = sound_block("WTAGarou_CrinosPain"), sound_block("WTAGarou_CrinosAttack"), sound_block("WTAGarou_CrinosRoar")
+check(all(f in pain_b for f in ("Crinos_Shift.ogg", "Crinos_Roar_Bark.ogg", "Crinos_Roar_Bark_02.ogg")), "Crinos pain group: shift roar, bark, bark 02")
+check("Roar_Bark_03" not in pain_b and "Roar_Bark_03" not in attack_b and "Roar_Bark_03" in roar_b, "roar bark 03 is the manual roar only")
+check("Crinos_Growl.ogg" in attack_b and "Crinos_Shift.ogg" in attack_b, "Crinos attack group: growl and shift roar")
+
 check(sounds.count("Wolf_Mod_Step_0") == 3, "wolf step bank has three clips")
 lua_client = root / "42/media/lua/client"
 for f in lua_client.glob("*.lua"):

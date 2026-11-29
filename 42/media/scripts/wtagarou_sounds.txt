@@ -35,6 +35,29 @@ module WTAGarou
     }
 
     /*
+        Savage Werewolf distant howl (feature/savage-werewolf). Same recording
+        as WTAGarou_Howl, but one-shot, with a long audible range. Played at a
+        point far from the player by client/WTAGarouSavageClient.lua.
+    */
+    sound WTAGarou_DistantHowl
+    {
+        category = Player,
+        loop = false,
+        is3D = true,
+
+        clip
+        {
+            file = media/sound/WTAGarou_Howl.ogg,
+            volume = 0.80,
+            pitch = 0.95,
+            distanceMin = 40,
+            distanceMax = 180,
+            reverbFactor = 0.35,
+            reverbMaxRange = 60.0,
+        }
+    }
+
+    /*
         Shift sounds (0.4.18, author-supplied). All one-shot (loop = false);
         client/WTAGarouShiftSounds.lua stops the previous handle of the same
         cue before playing a new one so nothing piles up.
@@ -193,6 +216,101 @@ module WTAGarou
             pitch = 1.00,
             distanceMin = 10,
             distanceMax = 60,
+        }
+    }
+
+    /* 0.5.9 follow-up: Crinos pain and Crinos attack grunts roll a random
+       clip (the engine picks one per play). Pain: the shift roar and the
+       first two roar barks. Attack: the growl and the shift roar. The third
+       roar bark stays on the manual Q roar only (WTAGarou_CrinosRoar). */
+    sound WTAGarou_CrinosPain
+    {
+        category = Player,
+        loop = false,
+        is3D = true,
+
+        clip
+        {
+            file = media/sound/WTAGarou_Crinos_Shift.ogg,
+            volume = 1.00,
+            pitch = 1.00,
+            distanceMin = 5,
+            distanceMax = 30,
+        }
+        clip
+        {
+            file = media/sound/WTAGarou_Crinos_Roar_Bark.ogg,
+            volume = 1.00,
+            pitch = 1.00,
+            distanceMin = 5,
+            distanceMax = 30,
+        }
+        clip
+        {
+            file = media/sound/WTAGarou_Crinos_Roar_Bark_02.ogg,
+            volume = 1.00,
+            pitch = 1.00,
+            distanceMin = 5,
+            distanceMax = 30,
+        }
+    }
+
+    sound WTAGarou_CrinosAttack
+    {
+        category = Player,
+        loop = false,
+        is3D = true,
+
+        clip
+        {
+            file = media/sound/WTAGarou_Crinos_Growl.ogg,
+            volume = 1.00,
+            pitch = 1.00,
+            distanceMin = 5,
+            distanceMax = 30,
+        }
+        clip
+        {
+            file = media/sound/WTAGarou_Crinos_Shift.ogg,
+            volume = 1.00,
+            pitch = 1.00,
+            distanceMin = 5,
+            distanceMax = 30,
+        }
+    }
+
+    /* Next update: Crinos effort grunts (fence vaults, climbing, low
+       effort) roll one of three clips: the Crinos growl, the Crinos shift
+       roar or the Hispo growl. Java BeastVoiceRuntime.CRINOS_GRUNT_SOUND. */
+    sound WTAGarou_CrinosGrunt
+    {
+        category = Player,
+        loop = false,
+        is3D = true,
+
+        clip
+        {
+            file = media/sound/WTAGarou_Crinos_Growl.ogg,
+            volume = 1.00,
+            pitch = 1.00,
+            distanceMin = 5,
+            distanceMax = 30,
+        }
+        clip
+        {
+            file = media/sound/WTAGarou_Crinos_Shift.ogg,
+            volume = 1.00,
+            pitch = 1.00,
+            distanceMin = 5,
+            distanceMax = 30,
+        }
+        clip
+        {
+            file = media/sound/WTAGarou_Hispo_Growl_01.ogg,
+            volume = 1.00,
+            pitch = 1.00,
+            distanceMin = 5,
+            distanceMax = 30,
         }
     }
 
@@ -402,6 +520,22 @@ module WTAGarou
             pitch = 1.00,
             distanceMin = 5,
             distanceMax = 35,
+        }
+    }
+
+    sound WTAGarou_SavageHowl
+    {
+        category = Player,
+        loop = false,
+        is3D = true,
+
+        clip
+        {
+            file = media/sound/WTAGarou_Howl.ogg,
+            volume = 1.00,
+            pitch = 0.90,
+            distanceMin = 12,
+            distanceMax = 120,
         }
     }
 }

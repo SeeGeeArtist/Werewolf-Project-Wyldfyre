@@ -172,7 +172,7 @@ if WTAGarou.Tutorial and WTAGarou.Tutorial.buildPages then
         "traps page adapted for the cursed")
     check(titles["The moon"]:find("0 to 100 in about 30 seconds", 1, true), "moon page states the fill time")
     check(not all:find("Near-Human", 1, true), "0.5.5: cursed guide never mentions Near-Human")
-    check(titles["The change"]:find("Every change, into the beast and back, takes 2 seconds.", 1, true), "change page: 2 s changes")
+    check(titles["The change"]:find("Every change, into the beast and back, takes 3 seconds, less as Resolve grows.", 1, true), "change page: 2 s changes")
     check(titles["The moon"]:find("falls once you have been out of the moon for 6 seconds", 1, true), "moon page: threshold descent")
     WTAGarou.Cursed.DESCENT_MODE = "constant"
     check(R.plain(T.buildCursedPages()[3].body):find("always falls a little", 1, true), "moon page: constant descent")
@@ -181,8 +181,8 @@ if WTAGarou.Tutorial and WTAGarou.Tutorial.buildPages then
     if WTAGarou.HUD and WTAGarou.HUD.stripTooltip then
         check(not R.plain(WTAGarou.HUD.stripTooltip(true)):find("Near-Human", 1, true)
             and R.plain(WTAGarou.HUD.stripTooltip(false)):find("Near-Human", 1, true), "strip tooltip: Near-Human for Garou only")
-        reads(WTAGarou.HUD.cursedFormTooltip("Homid", {}), "cursed human tooltip")
-        check(R.plain(WTAGarou.HUD.cursedFormTooltip("Homid", {})):find("out of the moon for 6 seconds", 1, true), "cursed human tooltip: descent")
+        check(WTAGarou.HUD.cursedDescentLine == nil, "no leftover descent tooltip for a removed cursed Human button")
+        for _, f in ipairs({ "Crinos", "Hispo", "Lupus" }) do reads(WTAGarou.HUD.cursedFormTooltip(f, {}), "cursed " .. f .. " tooltip") end
     end
     -- 0.5.5: the Hunter's Guide follows the sandbox settings.
     local function hunter(g, c, t)

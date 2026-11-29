@@ -68,6 +68,18 @@ check(#m.options==1 and m.options[1].name=="Stow carried corpse","dragging offer
 m.options[1].fn(m.options[1].target)
 check(crinos.thrown==crinos.inventory,"carried corpse goes through the vanilla throwGrappledIntoInventory with the player's own inventory")
 crinos.dragging=false
+-- Multiplayer client: the server refuses a ground removal, so no ground stow, no item, no duplicate.
+do
+    isClient=function() return true end
+    local before,removedBefore=#crinos.items,#removed
+    check(CC.stow(crinos,body(false))==false and #crinos.items==before and #removed==removedBefore,"on a client the ground stow makes no item and removes nothing")
+    m=menu(); CC.fillWorldMenu(0,m,{b1},false)
+    check(#m.options==0,"on a client the world menu has no ground Stow corpse option")
+    m=menu(); crinos.dragging=true; CC.fillWorldMenu(0,m,{b1},false)
+    check(#m.options==1 and m.options[1].name=="Stow carried corpse","on a client the carried corpse can still be stowed")
+    crinos.dragging=false
+    isClient=function() return false end
+end
 m=menu(); CC.fillWorldMenu(0,m,{b1},true)
 check(#m.options==0,"test pass adds nothing")
 

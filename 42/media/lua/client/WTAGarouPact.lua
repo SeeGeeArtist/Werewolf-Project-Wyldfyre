@@ -27,7 +27,7 @@ P.TEXT = {
         .. "Wilt thou make the pact, or will ye go quiet into the dark?",
 
     confirm_accept = "Accepting this pact will immediately cure your Knox infection, though any physical wounds must still heal on their own.\n\n"
-        .. "In exchange, you will contract a hidden lycanthropy curse. Nothing will show at first, while moonlight slowly feeds an unseen Rage meter over the next two days. When full Rage forces your first change, or once the curse fully matures, you will permanently gain Cursed Werewolf along with Cat's Eyes, Fast Healer, and Hearty Appetite (replacing Slow Healer and Light Eater if you have them). You will not be able to shift at will, silver will burn you, and your beast-form attacks can pass the curse to other players.\n\n"
+        .. "In exchange, you will contract a hidden lycanthropy curse. Nothing will show at first, while moonlight slowly feeds an unseen Rage meter over the next two days. When full Rage forces your first change, or once the curse fully matures, you will permanently gain Cursed Werewolf along with Cat's Eyes, Fast Healer, Keen Hearing and Hearty Appetite (replacing Slow Healer, Light Eater, Deaf and Hard of Hearing if you have them). You will not be able to shift at will, silver will burn you, and your beast-form attacks can pass the curse to other players.\n\n"
         .. "Are you sure?",
 
     confirm_refuse = "Refusing this pact will leave you human, and your Knox infection will remain fatal.\n\n"

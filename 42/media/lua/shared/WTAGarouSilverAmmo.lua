@@ -669,6 +669,23 @@ S.COAT_NAME_KEY = "WTAGarou_CoatName"      -- name to restore when it wears off
 S.COAT_HITS = 12
 S.COAT_CONDITION_FRACTION = 0.10
 S.COAT_MIN_CONDITION = 1
+-- Next update: non-metal (wooden) weapons take the coat worse than steel:
+-- fewer hits, and the nitrate eats a bit more of the weapon. Each coated
+-- item remembers its own full coat so the tooltip and the name read
+-- "5 of 8" for wood and "5 of 12" for metal.
+S.COAT_MAX_KEY = "WTAGarou_SilverCoatMax"
+S.WOOD_COAT_HITS = 8
+S.WOOD_COAT_CONDITION_FRACTION = 0.15
+S.WOOD_COAT_RECIPE = "WTAGarou_CoatSilverNitrateWood"
+
+-- Full coat for an item: what it was coated with, else by material.
+function S.maxUsesFor(item)
+    local md = modData(item)
+    local n = md and tonumber(md[S.COAT_MAX_KEY]) or nil
+    if n and n > 0 then return n end
+    local full = S.isMetalItem(item) and S.COAT_HITS or S.WOOD_COAT_HITS
+    return math.max(full, S.coatLeft(item))   -- a coat from before the wood numbers existed keeps reading sensibly
+end
 
 function S.coatLeft(item)
     local md = modData(item)
@@ -691,6 +708,20 @@ function S.canCoatWeapon(item)
     local name = tostring(call(item, "getDisplayName") or "")
     if name:find("[Ss]ilver") then return false end
     return S.isMetalItem(item)
+end
+
+-- Non-metal melee weapon that can take a coat (the wood recipe). A coated one
+-- may be re-coated; metal items belong to the metal recipe.
+function S.canCoatWoodWeapon(item)
+    if not item then return false end
+    if instanceof and not instanceof(item, "HandWeapon") then return false end
+    if call(item, "isRanged") then return false end
+    if S.isSilvered(item) then return false end
+    if S.isMetalItem(item) then return false end
+    if S.isCoated(item) then return true end
+    local name = tostring(call(item, "getDisplayName") or "")
+    if name:find("[Ss]ilver") then return false end
+    return true
 end
 
 function S.coatName(base, left)
@@ -929,7 +960,7 @@ function S.tooltipLine(item)
     if item == nil then return nil end
     local left = S.coatLeft(item)
     if left > 0 then
-        return "Silver coat: " .. left .. " of " .. S.COAT_HITS .. " hits left", 0.80, 0.85, 0.95
+        return "Silver coat: " .. left .. " of " .. S.maxUsesFor(item) .. " hits left", 0.80, 0.85, 0.95
     end
     if S.isSilvered(item) then
         -- 0.4.79 wording (user): the old "Forged silver: ..." read as if the
@@ -982,18 +1013,22 @@ function S.OnTestNitrateInput(item, character)
     return S.isEmptyGlassVessel(item)
 end
 
-function S.applyCoat(item)
+-- hits / fraction default to the metal values; the wood recipe passes its own.
+function S.applyCoat(item, hits, fraction)
     local md = modData(item)
     if not md then return false end
+    hits = hits or S.COAT_HITS
+    fraction = fraction or S.COAT_CONDITION_FRACTION
     if not md[S.COAT_NAME_KEY] then
         md[S.COAT_NAME_KEY] = tostring(call(item, "getDisplayName") or "Weapon")
     end
-    md[S.COAT_KEY] = S.COAT_HITS
-    rename(item, S.coatName(md[S.COAT_NAME_KEY], S.COAT_HITS), true)
+    md[S.COAT_KEY] = hits
+    md[S.COAT_MAX_KEY] = hits
+    rename(item, S.coatName(md[S.COAT_NAME_KEY], hits), true)
     pcall(function()
         local max = item:getConditionMax()
         local cond = item:getCondition()
-        local cost = math.max(1, math.floor(max * S.COAT_CONDITION_FRACTION + 0.5))
+        local cost = math.max(1, math.floor(max * fraction + 0.5))
         item:setCondition(math.max(S.COAT_MIN_CONDITION, cond - cost))
     end)
     return true
@@ -1015,6 +1050,31 @@ function S.OnCoatWeapon(recipeData, character)
     return coated
 end
 
+-- Wood recipe: OnTest. The vessel slot is any filled fluid container (the
+-- engine checks the nitrate); the weapon slot must be a non-metal melee weapon.
+function S.OnTestCoatWoodInput(item, character)
+    if item == nil then return false end
+    if S.isFilledFluidContainer(item) then return true end
+    if instanceof and not instanceof(item, "HandWeapon") then return false end
+    return S.canCoatWoodWeapon(item)
+end
+
+-- Wood recipe: OnCreate. Same as OnCoatWeapon with the wooden numbers.
+function S.OnCoatWoodWeapon(recipeData, character)
+    if not recipeData then return 0 end
+    local kept = call(recipeData, "getAllKeepInputItems")
+    if not kept then return 0 end
+    local coated = 0
+    local size = call(kept, "size") or (type(kept) == "table" and #kept) or 0
+    for i = 0, size - 1 do
+        local item = kept.get and kept:get(i) or kept[i + 1]
+        if not S.isFilledFluidContainer(item) and S.canCoatWoodWeapon(item)
+            and S.applyCoat(item, S.WOOD_COAT_HITS, S.WOOD_COAT_CONDITION_FRACTION) then coated = coated + 1 end
+    end
+    if coated > 0 then print("[WTAGarou][Silver] silver nitrate coat on " .. coated .. " wooden weapon(s)") end
+    return coated
+end
+
 -- One landed hit spends one charge. Returns the charges left, or nil when
 -- the weapon was not coated. At zero the name goes back to what it was.
 function S.spendCoat(item)
@@ -1026,6 +1086,7 @@ function S.spendCoat(item)
         local base = md[S.COAT_NAME_KEY]
         md[S.COAT_KEY] = nil
         md[S.COAT_NAME_KEY] = nil
+        md[S.COAT_MAX_KEY] = nil
         if base then rename(item, base, false) end
         return 0
     end

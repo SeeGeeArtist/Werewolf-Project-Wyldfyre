@@ -58,6 +58,18 @@ public final class WolfPlayerClips {
     @SuppressWarnings("unchecked")
     public static String adapt(Object skin,String requested,String wolfName,String humanBone,float renderScale,
                                boolean reversePose,boolean forcePoseOnly) {
+        return adapt(skin,requested,wolfName,humanBone,renderScale,reversePose,forcePoseOnly,false);
+    }
+    /** 0.5.10: `keepWolfRoot` is for zombie-hosted savage wolves. Vanilla zombie
+     * nodes (turn-alerted, stagger-back, bump ...) name the skinned `Bip01` as
+     * their deferred bone. The normal derive hands that human root (position
+     * AND rotation) to the wolf, which is the same root-replacement that tilted
+     * the chair-sit and corpse poses: the body rolled about its length axis and
+     * sank into the floor. With this flag the wolf keeps its own root rotation;
+     * only the human root's travel is added to the wolf root's position. */
+    @SuppressWarnings("unchecked")
+    public static String adapt(Object skin,String requested,String wolfName,String humanBone,float renderScale,
+                               boolean reversePose,boolean forcePoseOnly,boolean keepWolfRoot) {
         try {
             Map<String,Object> clips=(Map<String,Object>)Reflect.get(skin,"animationClips");
             Object wolf=clips.get(wolfName);
@@ -76,7 +88,7 @@ public final class WolfPlayerClips {
             String scaleKey=String.format(Locale.ROOT,"%.2f",renderScale)+"x"+String.format(Locale.ROOT,"%.2f",cycleSlowdown)
                     +"a"+Float.toString(attackSpeed)+"s"+Float.toString(stompSpeed)
                     +(markerAtOrigin?"o":"")+(transitionsKeepHumanTiming?"t":"")
-                    +(reversePose?"r":"")+(poseOnly?"pt":"");
+                    +(reversePose?"r":"")+(poseOnly?"pt":"")+(keepWolfRoot?"k":"");
             String cacheKey=requested+"|"+wolfName+"|"+humanBone+"|"+scaleKey;
             Map<String,Entry> entries=CACHE.computeIfAbsent(skin,k->new HashMap<>());
             Entry previous=entries.get(cacheKey);
@@ -84,7 +96,7 @@ public final class WolfPlayerClips {
                 return previous.key;
             String key="WTAGarou_Player_"+cacheKey;
             Object derived=poseOnly?derivePoseOnly(wolf,human,requested,tailBones(skin))
-                    :derive(wolf,human,skin,humanSkin,humanBone,requested,renderScale,reversePose);
+                    :derive(wolf,human,skin,humanSkin,humanBone,requested,renderScale,reversePose,keepWolfRoot);
             clips.put(key,derived);
             entries.put(cacheKey,new Entry(human,wolf,key));
             built++;
@@ -222,6 +234,11 @@ public final class WolfPlayerClips {
     }
     public static Object derive(Object wolf,Object human,Object wolfSkin,Object humanSkin,
                                 String humanBone,String name,float renderScale,boolean reversePose) throws ReflectiveOperationException {
+        return derive(wolf,human,wolfSkin,humanSkin,humanBone,name,renderScale,reversePose,false);
+    }
+    public static Object derive(Object wolf,Object human,Object wolfSkin,Object humanSkin,
+                                String humanBone,String name,float renderScale,boolean reversePose,
+                                boolean keepWolfRoot) throws ReflectiveOperationException {
         float humanDuration=number(Reflect.call(human,"getDuration"));
         float wolfDuration=number(Reflect.call(wolf,"getDuration"));
         if (!(humanDuration>0) || !(wolfDuration>0)) throw new IllegalStateException("invalid clip duration");
@@ -248,6 +265,10 @@ public final class WolfPlayerClips {
             }
         }
         markerFrames.sort(Comparator.comparingDouble(WolfPlayerClips::time));
+        // keepRoot: the marker IS the skinned root. The wolf's root keys stay
+        // (rotation/scale untouched) and carry the human root's travel.
+        final boolean keepRoot=keepWolfRoot && root!=null && marker.intValue()==root.intValue();
+        if (keepRoot) poseFrames.addAll(markerFrames);
         // 0.4.20: stride is the LARGEST marker displacement from the first
         // frame, not first-to-last. A looping clip whose marker snaps back on
         // its final key measured as "no stride" and fell to the wolf's native
@@ -294,11 +315,55 @@ public final class WolfPlayerClips {
                 if (tile>0 && (t>duration || keyTime==0f)) continue;
                 Object copy=copy(frame);
                 Reflect.set(copy,"time",Math.min(duration,t));
-                if (root!=null && ((Number)Reflect.get(frame,"bone")).intValue()==root.intValue()) {
+                if (keepRoot && ((Number)Reflect.get(frame,"bone")).intValue()==root.intValue()) {
+                    // Wolf root rotation kept; position = its own key + the human
+                    // root's travel at the matching human time (the engine
+                    // counter-translates the deferred bone, so it cancels).
+                    float at=Math.min(duration,t);
+                    float humanAt=motionScale>1e-6f?at/motionScale:0f;
+                    Object pos=Reflect.get(copy,"position");
+                    String[] axes={"x","y","z"};
+                    for (String axis:axes) {
+                        float travel=(samplePos(humanList,humanAt,axis)-samplePos(humanList,0f,axis))*motionScale;
+                        Reflect.set(pos,axis,number(Reflect.get(pos,axis))+travel);
+                    }
+                } else if (root!=null && ((Number)Reflect.get(frame,"bone")).intValue()==root.intValue()) {
                     // The skinned root never travels; the game moves the character.
                     Object pos=Reflect.get(copy,"position");
                     Reflect.set(pos,"x",rootX);
                     Reflect.set(pos,"z",rootZ);
+                }
+                output.add(copy);
+            }
+        }
+        // keepRoot: the wolf cycle can end before the human clip does (a
+        // 2.7 s turn over a 2.0 s tile), so add root keys at the human key
+        // times and at the end. Each holds the wolf root pose before it and
+        // carries the full human travel from there on.
+        if (keepRoot) {
+            List<Object> rootOut=new ArrayList<>();
+            for (Object frame:output) if (((Number)Reflect.get(frame,"bone")).intValue()==root.intValue()) rootOut.add(frame);
+            rootOut.sort(Comparator.comparingDouble(WolfPlayerClips::time));
+            List<Float> extra=new ArrayList<>();
+            for (Object hf:humanList) extra.add(Math.min(duration,number(Reflect.get(hf,"time"))*motionScale));
+            extra.add(duration);
+            String[] axes={"x","y","z"};
+            for (float at:extra) {
+                boolean have=false; Object base=rootOut.get(0);
+                for (Object f:rootOut) {
+                    if (Math.abs(time(f)-at)<1e-4) have=true;
+                    if (time(f)<=at) base=f;
+                }
+                if (have) continue;
+                Object copy=copy(base);
+                Reflect.set(copy,"time",at);
+                Object pos=Reflect.get(copy,"position");
+                float baseAt=motionScale>1e-6f?(float)time(base)/motionScale:0f;
+                float humanAt=motionScale>1e-6f?at/motionScale:0f;
+                for (String axis:axes) {
+                    float travelThen=(samplePos(humanList,baseAt,axis)-samplePos(humanList,0f,axis))*motionScale;
+                    float travelNow=(samplePos(humanList,humanAt,axis)-samplePos(humanList,0f,axis))*motionScale;
+                    Reflect.set(pos,axis,number(Reflect.get(pos,axis))-travelThen+travelNow);
                 }
                 output.add(copy);
             }
@@ -338,7 +403,7 @@ public final class WolfPlayerClips {
         if (markerAtOrigin) { restX=0f; restY=0f; restZ=0f; }
         float startX=number(Reflect.get(humanStart,"x")), startY=number(Reflect.get(humanStart,"y")),
               startZ=number(Reflect.get(humanStart,"z"));
-        for (Object frame:humanList) {
+        for (Object frame:keepRoot?Collections.emptyList():humanList) {
             Object copy=copy(frame);
             Reflect.set(copy,"bone",marker.intValue());
             Reflect.set(copy,"boneName",humanBone);
@@ -389,6 +454,21 @@ public final class WolfPlayerClips {
             rise[k]=Math.max(0f,sum);
         }
         return new float[][]{t,rise};
+    }
+    /** Linear sample of one position component ("x","y","z") of a sorted track. */
+    static float samplePos(List<Object> track,float t,String axis) throws ReflectiveOperationException {
+        Object prev=track.get(0);
+        if (t<=time(prev)) return number(Reflect.get(Reflect.get(prev,"position"),axis));
+        for (int i=1;i<track.size();i++) {
+            Object next=track.get(i);
+            float t0=(float)time(prev), t1=(float)time(next);
+            if (t<=t1) {
+                float a=number(Reflect.get(Reflect.get(prev,"position"),axis)), b=number(Reflect.get(Reflect.get(next,"position"),axis));
+                return t1-t0<=1e-6f?b:a+(b-a)*(t-t0)/(t1-t0);
+            }
+            prev=next;
+        }
+        return number(Reflect.get(Reflect.get(prev,"position"),axis));
     }
     /** Linear sample of a track's position.y at time t (clamped to its ends). */
     static float sampleY(List<Object> track,float t) throws ReflectiveOperationException {

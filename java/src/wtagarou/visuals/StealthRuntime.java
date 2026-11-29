@@ -43,6 +43,8 @@ public final class StealthRuntime {
         public boolean suppressShoutAnim;
         public boolean calloutCooling;
         public long nextCalloutNanos;
+        /** Beast-form involuntary voice gates (BeastVoiceRuntime). */
+        public long nextPainNanos, nextGrowlNanos;
         public boolean hasVoice() { return shoutStanding != null || shoutCrouched != null; }
     }
 
@@ -218,12 +220,7 @@ public final class StealthRuntime {
             // what makes it heard in multiplayer; a networked playSound would
             // double it. Gain follows the surface step: full when the step is
             // at least a normal walk, quieter while sneaking.
-            if (p.stepSound != null) {
-                float gain = Math.max(0f, Math.min(1f, scaled / 0.75f));
-                try { scaleHandle(character, Reflect.call(character, "playSoundLocal", String.class, p.stepSound), gain); }
-                catch (Throwable t) { /* tests */ }
-                layeredFootsteps++;
-            }
+            playLayer(character, p, scaled);
             return scaled;
         }
         wolfFootsteps++;
@@ -246,6 +243,30 @@ public final class StealthRuntime {
             System.out.println("[WTAGarou Java] wolf footstep volume=" + v + " radius=" + rad + " sound=" + p.stepSound);
         }
         return -1f;
+    }
+
+    /** The Crinos bass layer, shared by players (above) and savage Crinos zombies. */
+    private static void playLayer(Object character, Profile p, float scaled) {
+        if (p.stepSound == null) return;
+        float gain = Math.max(0f, Math.min(1f, scaled / 0.75f));
+        try { scaleHandle(character, Reflect.call(character, "playSoundLocal", String.class, p.stepSound), gain); }
+        catch (Throwable t) { /* tests */ }
+        layeredFootsteps++;
+    }
+
+    /** Next update: a savage (a zombie) with a step sound plays it, at the volume
+     *  of the player form's profile, and the zombie's own shoe step is skipped.
+     *  Crinos gets the player Crinos step layer; Lupus and Hispo get the wolf
+     *  step bank. IsoZombie overrides DoFootstepSound, so the player patch never
+     *  sees it. Returns true when the step was handled and the original must be
+     *  skipped. A zombie with no step sound (every normal zombie) returns false
+     *  and keeps its own step. */
+    public static boolean zombieStep(Object zombie, float volume) {
+        Profile p = profile(zombie);
+        if (p == null || p.stepSound == null) return false;
+        if (volume <= 0f) return true;
+        playLayer(zombie, p, volume * p.footstepMul);
+        return true;
     }
 
     // -------------------------------------------------------------- shout --

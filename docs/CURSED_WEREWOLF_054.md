@@ -23,7 +23,9 @@ One mod, two kinds of werewolf. The host picks which ones a server allows.
 - Rage comes only from moonlight: open sky, or next to an exterior opening. Daylight gives nothing. Fear, damage, hits and howls give nothing.
 - Clear full moon, deepest night, full infection: 0 to 100 in about 30 seconds (`WTAGarou.Cursed.MOON_GAIN_PER_SECOND`).
 - At 100 Rage the normal countdown runs (10 s, shortened by each Resist). It ends in the selected form, at no Rage cost.
-- The form buttons and radial slices only pick the form: Crinos (default), Hispo or Lupus. No Glabro, no Near-Human, no shifting at will.
+- The form buttons and radial slices only pick the form: Crinos (default), Hispo or Lupus. There is no Human or Near-Human button or slice, because a cursed werewolf never shifts at will.
+- If you pick a form while the countdown is running, the change starts at once instead of waiting for the timer. Picking when no countdown is running only sets the form. Resist before you pick if you want to stay human.
+- A forced change cannot be cancelled. Escape and B do nothing to it, and only death ends it. This covers every cursed change, a born Garou's forced Crinos, and the return to human at 0 Rage. If the game still drops the channel, the client puts it back, and if that fails the server finishes the change by itself after about 6 seconds. The countdown and the Rage panel then work as usual.
 - Drain in the wolf forms: Crinos uses the Garou Crinos drain (1/s, plus one more every 90 s held). Hispo and Lupus drain 1/s. At 0 the character returns to human.
 - Human form does not drain (`HOMID_DRAIN_PER_SECOND = 0`). Rage gathered in human form stays until the beast spends it.
 - Startup asks for the coat only. No Origin (always human-born), no auspice, no baseline or bracket. Tail and Wolf Gear stay changeable.

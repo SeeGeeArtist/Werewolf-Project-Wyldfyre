@@ -9,6 +9,7 @@ public final class DrawCharPatch {
     public static boolean enter(@Patch.Argument(0) Object slot,
                              @Patch.Argument(1) Object renderData,
                              @Patch.Local("garouSavedScale") Object saved) {
+        OutlineDiag.onDraw(slot,renderData);   // log-only, see OutlineDiag
         if (WolfRuntime.hideSubmodel(slot,renderData)) return true;
         saved = ScaleRuntime.begin(slot, renderData);
         WolfRuntime.applyTexture(renderData);

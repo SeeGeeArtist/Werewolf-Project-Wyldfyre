@@ -108,7 +108,7 @@ check(ui and ui.added,"context opens UI")
 check(panel.open()==ui,"singleton")
 check(ui.x>=0 and ui.x+ui.width<=sw and ui.y+ui.height<=sh,"fits 1280x720")
 check(ui.x>300,"initial placement separate from left-side HUD")
-check(#ui.buttons==30,"all test controls created including Firearm kit, Reset identity and Swap sex")
+check(#ui.buttons==34,"all test controls created including Firearm kit, Reset identity, Swap sex, the savage pack manager, the Frenzy Dream button (the Frenzy and Length buttons are hidden) and the two sound log buttons")
 for _,button in ipairs(ui.buttons) do
     check(button.x>=0 and button.x+button.width<=ui.width,"button inside window")
     check(button.y>ui:titleBarHeight() and button.y+button.height<ui.outputLabelY,"button above diagnostics")
@@ -295,6 +295,16 @@ check(ui~=nil,"chat panel command opens")
 WTAGarou.Debug.handle("cheats")
 check(panel.instance==nil,"0.4.45: /garou cheats toggles the same panel")
 WTAGarou.Debug.handle("cheats"); ui=panel.instance
+do -- Next update: /garou audio asks the Java sound audit for its table, and survives no Java
+    local oldJava,printed=WTAGarouJava,0
+    WTAGarouJava={soundAuditReport=function() printed=printed+1 end,soundAuditStatus=function() return "audit status" end}
+    check(WTAGarou.Debug.handle("audio")==true and printed==1,"/garou audio prints the sound audit table")
+    WTAGarouJava=nil
+    check(WTAGarou.Debug.handle("audio")==true,"/garou audio without the Java mod only says so")
+    WTAGarouJava={soundAuditReport=function() error("boom") end}
+    check(WTAGarou.Debug.handle("audio")==true,"a failing sound audit report never errors the console")
+    WTAGarouJava=oldJava
+end
 check(ui~=nil and ui.title=="Werewolf Cheats","/garou cheats opens the Werewolf Cheats window")
 -- 0.4.45: "/garou ..." typed into multiplayer chat is handled locally and
 -- never reaches SendCommandToServer (vanilla ISChat forwards every "/" line).
@@ -319,6 +329,16 @@ check(#sentToServer==1,"plain chat untouched")
 WTAGarou.Debug.wrapChat()
 check(ISChat.WTAGarouOriginalOnCommandEntered and ISChat.onCommandEntered~=ISChat.WTAGarouOriginalOnCommandEntered,"wrapping twice does not nest")
 check(WTAGarou.Debug.chatLine("  /garou rage 100")=="rage 100" and WTAGarou.Debug.chatLine("/garoux")==nil and WTAGarou.Debug.chatLine("/garou")=="","chat line parser")
+check(WTAGarou.Debug.chatLine("/savage spawn 2 wolf")=="savage spawn 2 wolf" and WTAGarou.Debug.chatLine("/savagex")==nil and WTAGarou.Debug.chatLine("/savage")=="savage ","savage chat line parser")
+local savageHandled
+package.loaded["WTAGarouSavageAdmin"]=true
+WTAGarou.Savage={Admin={handle=function(rest) savageHandled=rest end}}
+check(WTAGarou.Debug.handle("savage spawn 2 wolf")==true and savageHandled=="spawn 2 wolf","the savage command reaches the pack manager")
+check(WTAGarou.Debug.handle("savage")==true and savageHandled=="","a bare savage command asks for help")
+WTAGarou.Savage=nil
+local found=false
+for _,b in ipairs(ui and ui.buttons or {}) do if b.testCommand=="savage panel" then found=true end end
+check(found,"the cheats panel has a savage pack manager button")
 WTAGarou.Debug.handle("cheats"); ui=panel.instance
 multiplayer=true; player.level=""
 check(not panel.allowed(player),"ordinary MP client blocked")

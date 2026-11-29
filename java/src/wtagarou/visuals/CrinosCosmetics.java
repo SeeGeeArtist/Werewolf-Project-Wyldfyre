@@ -201,6 +201,15 @@ public final class CrinosCosmetics {
         Object chr=sp.character().get();
         return chr!=null && PROFILES.containsKey(chr) && !WolfRuntime.active(chr) ? sp : null;
     }
+    /** Next update (outline diagnostic): how many sub-models this character has registered. */
+    public static int subPartCount(Object chr) {
+        if (chr==null || SUB_PARTS.isEmpty()) return 0;
+        int n=0;
+        synchronized(SUB_PARTS) {
+            for (SubPart sp : SUB_PARTS.values()) if (sp.character().get()==chr) n++;
+        }
+        return n;
+    }
     public static Object bodyCharacter(Object body) {
         if (body==null || BODIES.isEmpty()) return null;
         Mount mount=BODIES.get(body);

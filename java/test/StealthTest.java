@@ -25,7 +25,10 @@ public final class StealthTest {
         public void Callout(boolean anim) { Callout(); }
     }
     public static class Zombie {
-        public int spots;
+        public int spots, ownSteps; public float lastOwnVolume = -1f;
+        public final List<String> local = new ArrayList<>();
+        public long playSoundLocal(String s) { local.add(s); return 1L; }
+        public void DoFootstepSound(float volume) { ownSteps++; lastOwnVolume = volume; }
         public void spotted(Object other, boolean forced) { spots++; }
     }
 
@@ -34,7 +37,32 @@ public final class StealthTest {
         WolfCombatTest.installAll(inst, Character.class,
                 new Class<?>[]{FootstepPatch.class, CalloutPatch.class},
                 new String[]{"DoFootstepSound", "Callout"});
-        WolfCombatTest.install(inst, Zombie.class, SpottedPatch.class, "spotted");
+        WolfCombatTest.installAll(inst, Zombie.class, new Class<?>[]{SpottedPatch.class, SavageStepPatch.class},
+                new String[]{"spotted", "DoFootstepSound"});
+        // Savage Crinos: the player Crinos step layer on a zombie replaces the zombie's own shoe step.
+        Zombie plain = new Zombie();
+        plain.DoFootstepSound(0.75f);
+        check(plain.ownSteps == 1 && plain.local.isEmpty(), "an ordinary zombie plays no layer");
+        Zombie berserker = new Zombie();
+        check(WTAGarouJava.setNoise(berserker, 1.5, 1.0, 1.0, false, "WTAGarou_CrinosStep"), "savage Crinos profile accepted");
+        berserker.DoFootstepSound(0.75f);
+        check(berserker.ownSteps == 0, "the zombie's own shoe step is skipped for a savage with a step sound");
+        check(berserker.local.equals(List.of("WTAGarou_CrinosStep")), "savage Crinos plays the Crinos step layer locally: " + berserker.local);
+        berserker.DoFootstepSound(0f);
+        check(berserker.local.size() == 1, "a silent step plays no layer");
+        Zombie wolfish = new Zombie();
+        check(WTAGarouJava.setNoise(wolfish, 1.0, 1.0, 1.0, true, "WTAGarou_WolfStep"), "wolf profile accepted");
+        wolfish.DoFootstepSound(0.75f);
+        check(wolfish.local.equals(List.of("WTAGarou_WolfStep")) && wolfish.ownSteps == 0, "a savage wolf plays the wolf step and skips the shoe step: " + wolfish.local);
+        Zombie savageLupus = new Zombie();
+        check(WTAGarouJava.setNoise(savageLupus, 0.5, 1.0, 1.0, false, "WTAGarou_WolfStep"), "savage Lupus profile accepted");
+        savageLupus.DoFootstepSound(1.0f);
+        check(savageLupus.local.equals(List.of("WTAGarou_WolfStep")) && savageLupus.ownSteps == 0, "savage Lupus steps with the wolf step");
+        savageLupus.DoFootstepSound(0f);
+        check(savageLupus.local.size() == 1 && savageLupus.ownSteps == 0, "a silent step plays nothing and does not fall back to the shoe step");
+        WTAGarouJava.clearStealth(berserker);
+        berserker.DoFootstepSound(0.75f);
+        check(berserker.local.size() == 1 && berserker.ownSteps == 1, "a cleared savage plays no layer and has its own step again");
         java.lang.reflect.Field voiceClock=StealthRuntime.class.getDeclaredField("voiceClock");
         voiceClock.setAccessible(true);
         java.util.concurrent.atomic.AtomicLong voiceTime=new java.util.concurrent.atomic.AtomicLong(0);

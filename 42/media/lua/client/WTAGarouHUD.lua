@@ -386,10 +386,6 @@ end
 function WTAGarou.HUD.cursedFormTooltip(formName, data)
     local R = WTAGarou.Rich
     local name = WTAGarou.DisplayName(formName)
-    if formName == "Homid" then
-        return R.lead(name, "action") .. "The curse lets you go only when the Rage runs out."
-            .. " <LINE> " .. WTAGarou.HUD.cursedDescentLine(data)
-    end
     local selected = WTAGarou.CursedForm and WTAGarou.CursedForm(data) == formName
     local drain = formName == "Crinos" and "1 Rage/s, +1/s every 90 s held"
         or string.format("%g Rage/s", -((WTAGarou.Cursed.DRAIN_PER_SECOND or {})[formName] or -1))
@@ -397,20 +393,6 @@ function WTAGarou.HUD.cursedFormTooltip(formName, data)
         .. (selected and "Selected. " or "")
         .. "Click to choose the form the curse forces at 100 Rage. You cannot change at will."
         .. " <LINE> <RGB:1,0.6,0.6> Burns " .. drain .. "; back to human at 0."
-end
--- 0.5.5: how human-form Rage comes back down, for the live descent mode.
-function WTAGarou.HUD.cursedDescentLine(data)
-    local C = WTAGarou.Cursed or {}
-    local D = C.DESCENT or {}
-    if C.DESCENT_MODE == "constant" then
-        return string.format("<RGB:0.6,1,0.6> In human form Rage always falls %g a second; moonlight outpaces it outside.",
-            tonumber(D.CONSTANT_PER_SECOND) or 0)
-    end
-    local now = (data and data.cursedDescending) and " Falling now." or ""
-    return string.format("<RGB:0.6,1,0.6> In human form Rage falls (up to %g a second) once you have been out of the moon"
-        .. " for %g seconds (moon exposure under %d in 100). %g seconds back in the moon stops it.%s",
-        tonumber(D.PER_SECOND) or 0, tonumber(D.DELAY_SECONDS) or 6,
-        math.floor((tonumber(D.EXPOSURE_BELOW) or 0.2) * 100 + 0.5), tonumber(D.HALT_SECONDS) or 2, now)
 end
 function WTAGarou.HUD.cursedHowlTooltip()
     return WTAGarou.Rich.lead("Howl", "action") .. "Only a sound. The curse does not answer to it."
@@ -579,14 +561,15 @@ function WTAGarouHUD:layout()
     local leftX, colW, rightX = WTAGarou.HUD.columns(w)
     local rowY = top + L.ROW_Y_OFFSET
     local function rowAt(row) return rowY + row * (L.BTN_H + L.GAP) end
-    -- 0.5.4: no Near-Human row for a cursed werewolf (the row below is left empty).
+    -- A cursed werewolf has no Human or Near-Human button: the buttons only
+    -- pick the forced form, so only Crinos, Hispo and Lupus are shown.
     local cursed = self.player and WTAGarou.IsCursed and WTAGarou.IsCursed(self.player) or false
     self.layoutCursed = cursed
     if self.stripBtn and self.stripBtn.setTooltip then self.stripBtn:setTooltip(WTAGarou.HUD.stripTooltip(cursed)) end
     local row = 0
     for _, formName in ipairs(WTAGarou.FormOrder) do
         local b = (self.transformButtons or {})[formName]
-        local hidden = cursed and formName == "Glabro"
+        local hidden = cursed and WTAGarou.Cursed.FORMS[formName] ~= true
         if b and b.setVisible then b:setVisible(not hidden) end
         if b then b.hiddenForCursed = hidden or nil end
         if not hidden then
@@ -1132,6 +1115,36 @@ function WTAGarou.HUD.titleMarkerRows(dir)
     return rows
 end
 
+-- Next update: moon exposure reading, right side of the title bar, in the
+-- same white as the moon-adjusted baseline symbol on the meter. Garou and
+-- cursed werewolves both show it (d.moonExposure is the server's current
+-- 0..1 reading; the cursed tick fills it with the night-only value). Nothing
+-- is drawn when the moon system is switched off.
+WTAGarou.HUD.MOON_RGB = { 1.0, 1.0, 1.0 }   -- identical to drawBaselineSymbol(g, 1, 1, 1, 1)
+WTAGarou.HUD.MOON_RIGHT_PAD = 26            -- clear of the collapse/pin button
+function WTAGarou.HUD.moonText(data)
+    local M = WTAGarou.MoonLight or {}
+    if M.ENABLED == false then return nil end
+    local x = tonumber(data and data.moonExposure) or 0
+    if x ~= x then x = 0 end
+    x = math.max(0, math.min(1, x))
+    return string.format("Moon %d%%", math.floor(x * 100 + 0.5))
+end
+
+-- Next update: the reading fades as the moon goes down. White and solid at
+-- 100%, a middle-high gray (0.7) at 70% opacity at 0%, in a straight line.
+WTAGarou.HUD.MOON_LOW_GRAY  = 0.7
+WTAGarou.HUD.MOON_LOW_ALPHA = 0.7
+function WTAGarou.HUD.moonColor(data)
+    local x = tonumber(data and data.moonExposure) or 0
+    if x ~= x then x = 0 end
+    x = math.max(0, math.min(1, x))
+    local C = WTAGarou.HUD.MOON_RGB
+    local lo, la = WTAGarou.HUD.MOON_LOW_GRAY, WTAGarou.HUD.MOON_LOW_ALPHA
+    local function mix(top) return lo + (top - lo) * x end
+    return mix(C[1]), mix(C[2]), mix(C[3]), la + (1 - la) * x
+end
+
 function WTAGarouHUD:drawRageTitle(data)
     local nowMs = WTAGarou.HUD.nowMs()
     local dir, alpha = WTAGarou.HUD.trendState(self, nowMs)
@@ -1150,6 +1163,13 @@ function WTAGarouHUD:drawRageTitle(data)
     local x, y = (self.width or WIDTH) / 2 - ui:getXScroll(), 1 - ui:getYScroll()
     ui:DrawTextCentre(UIFont.Small, text, x, y, 1, gb, gb, 1)
     ui:DrawTextCentre(UIFont.Small, text, x + 1, y, 1, gb, gb, 1)
+    local moon = WTAGarou.HUD.moonText(data)
+    if moon and ui.DrawText then
+        local r, g, b, a = WTAGarou.HUD.moonColor(data)
+        local mx = (self.width or WIDTH) - WTAGarou.HUD.MOON_RIGHT_PAD - measureSmall(moon) - ui:getXScroll()
+        ui:DrawText(UIFont.Small, moon, mx, y, r, g, b, a)
+        ui:DrawText(UIFont.Small, moon, mx + 1, y, r, g, b, a)
+    end
     if dir ~= 0 and alpha > 0 and ui.DrawTextureScaledColor then
         local M = WTAGarou.HUD.TITLE_MARKER
         local left = math.floor(x + measureSmall(text) / 2 + M.gap)

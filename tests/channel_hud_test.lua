@@ -231,6 +231,10 @@ function ISCollapsableWindow:new(x,y,w,h)
             o.titleDraws=o.titleDraws or {}
             table.insert(o.titleDraws,{text=s,x=tx,y=ty,r=r,g=g,b=b,font=font})
         end,
+        DrawText=function(_,font,s,tx,ty,r,g,b,a)
+            o.moonDraws=o.moonDraws or {}
+            table.insert(o.moonDraws,{text=s,x=tx,y=ty,r=r,g=g,b=b,a=a})
+        end,
         -- native rect draw (ISUIElement.drawRect wraps this; the title bypasses the wrapper)
         DrawTextureScaledColor=function(_,tex,tx,ty,w,h,r,g,b,a)
             o.titleRects=o.titleRects or {}
@@ -268,7 +272,7 @@ function ISCollapsableWindow:drawTextCentreStatic(s,x,y,r,g,b,a,font)
 end
 function ISCollapsableWindow:drawRect(...) table.insert(self.rects,{...}) end
 ISButton={new=function(_,x,y,w,h,title,target,callback) return {x=x,y=y,width=w,height=h,title=title,target=target,callback=callback,initialise=function() end,setTooltip=function() end,
-    setTitle=function(self,t) self.title=t end, setBackgroundRGBA=function(self,r,g,b,a) self.bg={r,g,b,a} end} end}
+    setTitle=function(self,t) self.title=t end, setVisible=function(self,v) self.visible=v end, setBackgroundRGBA=function(self,r,g,b,a) self.bg={r,g,b,a} end} end}
 package.loaded["ISUI/ISCollapsableWindow"]=true
 package.loaded.keyBinding=true
 keyBinding={}
@@ -607,6 +611,20 @@ do
     hud:clearCrinosCountdown()
     check(hud.resistBtn.title=="Resist","cancelled: idle label back")
 end
+-- A cursed werewolf has no Human or Near-Human button: three form buttons only.
+do
+    local realCursed=WTAGarou.IsCursed
+    WTAGarou.IsCursed=function() return true end
+    hud:layout()
+    local tb=hud.transformButtons
+    check(tb.Homid.visible==false and tb.Glabro.visible==false,"cursed: Human and Near-Human buttons are hidden")
+    check(tb.Crinos.visible~=false and tb.Hispo.visible~=false and tb.Lupus.visible~=false,"cursed: Crinos, Hispo and Lupus stay")
+    check(tb.Crinos.y==hud.stripBtn.y and tb.Hispo.y==tb.Crinos.y+WTAGarou.HUD.LAYOUT.BTN_H+WTAGarou.HUD.LAYOUT.GAP,
+        "cursed: the three form buttons pack to the top of the column")
+    WTAGarou.IsCursed=realCursed
+    hud:layout()
+    check(tb.Homid.visible~=false and tb.Glabro.visible~=false,"a Garou gets Human and Near-Human back")
+end
 -- 0.4.21 keybinds: Resist / Strip / Dress registered unbound; dispatch is pure.
 for _,fn in ipairs(bootHandlers) do fn() end
 local names={}
@@ -652,6 +670,78 @@ check(act.suppressServerCancel==true,"aborted action is flagged so a late stop()
 act:stop()
 check(player.command~="TransformCancel","late stop() after abort stays quiet")
 ISTimedActionQueue.getTimedActionQueue=nil
+
+-- 0.5.9: a forced channel cannot be cancelled by Escape / B.
+do
+    local queueList = {}
+    ISTimedActionQueue.getTimedActionQueue = function() return { queue = queueList } end
+    local realClear, realAdd = ISTimedActionQueue.clear, ISTimedActionQueue.add
+    ISTimedActionQueue.clear = function() queueList = {}; queued = nil end
+    ISTimedActionQueue.add = function(a) queueList[#queueList + 1] = a; queued = a end
+    player.dead = false; player.sneaking = false; player.command = nil
+    WTAGarou.Channel.startChannel(player, "Hispo", 2, "Homid", nil, true)
+    local forcedAction = queued
+    check(forcedAction.forced == true, "forced flag reaches the action")
+    forcedAction:start()
+    -- Escape / B: the engine calls stop() and drops the action.
+    queueList = {}
+    forcedAction:stop()
+    check(player.command ~= "TransformCancel", "Escape on a forced channel never tells the server to cancel")
+    check(not player.sneaking, "the visuals of the dropped channel are tidied")
+    WTAGarou.Channel.resumeOwed(player)
+    check(queued ~= forcedAction and queued and queued.Type == "WTAGarouTransformAction"
+        and queued.targetForm == "Hispo" and queued.forced == true, "the dropped forced channel is queued again")
+    queued:start()
+    -- forceCancel path (queue cleared by something else).
+    local again = queued
+    queueList = {}
+    again:forceCancel()
+    check(player.command ~= "TransformCancel", "forceCancel on a forced channel stays quiet too")
+    WTAGarou.Channel.resumeOwed(player)
+    check(queued ~= again, "and it is resumed again")
+    -- A running channel is left alone.
+    local running = queued
+    WTAGarou.Channel.resumeOwed(player)
+    check(queued == running, "a channel still in the queue is not duplicated")
+    -- Completing clears the debt.
+    running:start(); running:perform()
+    check(player.command == "TransformConfirm", "the resumed channel confirms normally")
+    queueList = {}; queued = nil
+    WTAGarou.Channel.resumeOwed(player)
+    check(queued == nil, "nothing is owed after the channel completes")
+    -- Server completion releases the debt.
+    WTAGarou.Channel.startChannel(player, "Lupus", 2, "Homid", nil, true)
+    queueList = {}; queued = nil
+    WTAGarou.Channel.release(player)
+    WTAGarou.Channel.resumeOwed(player)
+    check(queued == nil, "release drops the debt")
+    -- Death ends it.
+    WTAGarou.Channel.startChannel(player, "Lupus", 2, "Homid", nil, true)
+    local deadAction = queued
+    queueList = {}; queued = nil
+    player.dead = true
+    deadAction:stop()
+    WTAGarou.Channel.resumeOwed(player)
+    check(queued == nil, "a dead player is never pulled back into a channel")
+    player.dead = false
+    -- Give up after the retry cap.
+    WTAGarou.Channel.startChannel(player, "Lupus", 2, "Homid", nil, true)
+    for _ = 1, 20 do queueList = {}; queued = nil; WTAGarou.Channel.resumeOwed(player) end
+    queueList = {}; queued = nil
+    WTAGarou.Channel.resumeOwed(player)
+    check(queued == nil, "resuming stops after the retry cap")
+    -- Voluntary shifts stay cancelable.
+    player.command = nil
+    WTAGarou.Channel.startChannel(player, "Crinos", 5, "Homid")
+    local voluntary = queued
+    voluntary:start(); queueList = {}; voluntary:stop()
+    check(player.command == "TransformCancel", "a voluntary shift still cancels with Escape / B")
+    queueList = {}; queued = nil
+    WTAGarou.Channel.resumeOwed(player)
+    check(queued == nil, "a voluntary shift owes nothing")
+    ISTimedActionQueue.clear, ISTimedActionQueue.add = realClear, realAdd
+    ISTimedActionQueue.getTimedActionQueue = nil
+end
 
 -- 0.4.46: collapsed title stays live, uses strict thresholds and bold-style
 -- dual drawing; no expanded body content leaks into the collapsed frame.
@@ -899,4 +989,42 @@ local remote=setmetatable({}, {__index=joined})
 function remote:isLocalPlayer() return false end
 for _,fn in ipairs(Events.OnPlayerUpdate.handlers) do fn(remote) end
 check(WTAGarou.HUD.forPlayer(remote)==nil,"online observer never opens a remote player's HUD")
+-- Next update: moon exposure reading in the title bar, white like the
+-- moon-adjusted baseline symbol.
+do
+    local H=WTAGarou.HUD
+    local saved=WTAGarou.MoonLight.ENABLED
+    check(H.moonText({moonExposure=0})=="Moon 0%","moon 0%")
+    check(H.moonText({moonExposure=0.624})=="Moon 62%","moon rounds to whole percent")
+    check(H.moonText({moonExposure=0.625})=="Moon 63%","moon rounds half up")
+    check(H.moonText({moonExposure=1})=="Moon 100%","moon 100%")
+    check(H.moonText({moonExposure=7})=="Moon 100%" and H.moonText({moonExposure=-1})=="Moon 0%","moon clamped 0..100")
+    check(H.moonText({})=="Moon 0%" and H.moonText(nil)=="Moon 0%","missing reading is 0%")
+    check(H.moonText({moonExposure=0/0})=="Moon 0%","NaN reads 0%")
+    WTAGarou.MoonLight.ENABLED=false
+    check(H.moonText({moonExposure=0.5})==nil,"moon system off: nothing drawn")
+    WTAGarou.MoonLight.ENABLED=saved
+    check(H.MOON_RGB[1]==1 and H.MOON_RGB[2]==1 and H.MOON_RGB[3]==1,"moon text is the baseline-symbol white")
+    do
+        local r,g,b,a=H.moonColor({moonExposure=1}); check(r==1 and g==1 and b==1 and a==1,"moon 100%: solid white")
+        r,g,b,a=H.moonColor({moonExposure=0}); check(r==0.7 and g==0.7 and b==0.7 and a==0.7,"moon 0%: 0.7 gray at 70% opacity")
+        r,g,b,a=H.moonColor({}); check(r==0.7 and a==0.7,"no reading fades fully")
+    end
+    for _,collapsed in ipairs({true,false}) do
+        hud.isCollapsed=collapsed
+        player.data.WTAGarou.rage=80   -- danger red title must not tint the moon text
+        player.data.WTAGarou.moonExposure=0.5
+        hud.texts={}; hud.titleDraws={}; hud.moonDraws={}
+        hud:prerender()
+        local m=hud.moonDraws
+        local near=function(a,b) return math.abs(a-b)<1e-9 end
+        check(m and #m==2 and m[1].text=="Moon 50%" and near(m[1].r,0.85) and near(m[1].g,0.85) and near(m[1].b,0.85) and near(m[1].a,0.85),
+            "moon text at 50% is halfway to gray and 70% opacity, not tinted by the red title, collapsed="..tostring(collapsed))
+        check(m[2].x==m[1].x+1,"moon text bold-style second draw")
+        check(m[1].x+#"Moon 50%"*6<=hud.width-H.MOON_RIGHT_PAD+1,"moon text ends clear of the corner button")
+        check(m[1].x>hud.titleDraws[1].x+30,"moon text sits right of the Rage title")
+    end
+    hud.isCollapsed=false
+end
+
 print("PASS: "..checks.." channel/HUD regression assertions.")

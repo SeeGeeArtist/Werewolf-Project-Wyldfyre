@@ -4,8 +4,9 @@
     "Silver caltrops": a tile of silver filings scattered on the floor, the
     way broken glass is picked up and put back down. Silver does not need an
     edge to burn a Garou, so:
-      - humans and zombies walk it barefoot with no effect at all (the engine
-        is never told it is glass);
+      - humans and ordinary zombies walk it barefoot with no effect at all (the
+        engine is never told it is glass). Next update: a savage werewolf is
+        burned and hobbled by it; that is in WTAGarouSavageBrain.lua, not here;
       - a Garou in Homid or Glabro is safe in intact footwear, burned barefoot;
       - Crinos, Hispo and Lupus never wear shoes, so paws always burn.
     Standing or walking on it burns a foot like holding silver (contact rate)
@@ -462,9 +463,15 @@ function SC.squareSmells(square, me)
     end)
     if hit then return true end
     pcall(function()
+        local SO = WTAGarou.SilverObjects
         local objs = square:getObjects()
         for i = 0, objs:size() - 1 do
-            local c = objs:get(i):getContainer()
+            local o = objs:get(i)
+            -- Next update: a silver-coated door, barricade or window bars
+            -- smells like any other worked silver (Nov 28 test: no warning
+            -- next to a coated door).
+            if SO and SO.left and SO.kindOf and SO.kindOf(o) and SO.left(o) > 0 then hit = true; return end
+            local c = o:getContainer()
             if c and containerHasWorked(c, 1) then hit = true; return end
         end
     end)

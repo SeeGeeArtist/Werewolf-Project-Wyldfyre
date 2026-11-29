@@ -43,8 +43,10 @@ dofile(root .. "/42/media/lua/shared/WTAGarouResolve.lua")
 local S, R, T, M = WTAGarou.ShiftBuffer, WTAGarou.Resolve, WTAGarou.TransformTime, WTAGarou.MoonLight
 check(WTAGarou.VERSION == "0.5.9", "version 0.5.9")
 check(S.WIDTH == 6 and S.MAX_SECONDS == 6 and S.PER_RESOLVE_LEVEL == 1, "buffer: six wide, six seconds, +1 per Resolve")
-check(T.BASE == 6.0 and T.FAST == 1.0 and T.PLATEAU == 5 and T.FULL_AT == 20 and T.CRINOS == 1.0 and T.COOLDOWN == 3.0,
-    "0.4.61 channel curve and the Crinos snap are untouched")
+check(T.BASE == 3.0 and T.COOLDOWN == 3.0 and T.GRADIENT == false and T.CRINOS_SNAP == false,
+    "0.5.10: base channel 3 s, Rage gradient and Crinos snap switched off")
+check(T.FAST == 1.0 and T.PLATEAU == 5 and T.FULL_AT == 20 and T.CRINOS == 1.0,
+    "0.4.61 gradient constants are kept for the switch")
 check(T.CENTER_ON_BASELINE == false and next(T.PAIR) == nil and next(T.PAIR_BERZERKER) == nil, "centre stays 50, no pair offsets by default")
 check(M.ENABLED == true and M.MAX_REDUCTION == 0.25 and M.FULL_MOON_FLOAT == 0.7, "moon: up to a quarter off, 0.7 = full moon")
 check(R.PERK == "WTAGarou_Resolve" and R.MAX_LEVEL == 10, "perk id and cap")
@@ -127,9 +129,29 @@ ok, why, info = admit({ form = "Crinos", rage = 19 }, "Glabro", 0);  check(not o
 
 -- --------------------------------------------------- channel formula ----
 local C = WTAGarou.ComputeTransformSeconds
-close(C(50, "Glabro"), 6.0, "plateau: 6 s at 50"); close(C(14, "Glabro"), 1.0, "far end: 1 s at 14"); close(C(81, "Homid"), 1.0, "far end: 1 s at 81")
-close(C(50, "Crinos"), 1.0, "Crinos snap 1 s at any Rage"); close(C(49, "Crinos"), 1.0, "Crinos snap 1 s at 49")
-close(C(61, "Glabro"), 4.8, "curve at 61: 6 - 5 * 6/25")
+-- 0.5.10: one base time per Resolve level, whatever the form or the Rage.
+local want = { [0] = 3.0, 2.83, 2.67, 2.5, 2.33, 2.17, 2.0, 1.88, 1.75, 1.63, 1.5 }
+for lvl = 0, 10 do
+    close(WTAGarou.ShiftBaseSeconds(lvl), want[lvl], "base channel at Resolve " .. lvl)
+    close(C(50, "Glabro", nil, lvl), want[lvl], "body time at Resolve " .. lvl .. " is the base")
+end
+close(WTAGarou.ShiftBaseSeconds(nil), 3.0, "no level reads Resolve 0"); close(WTAGarou.ShiftBaseSeconds(-3), 3.0, "negative level clamps to 0")
+close(WTAGarou.ShiftBaseSeconds(99), 1.5, "level above 10 clamps to 10"); close(WTAGarou.ShiftBaseSeconds(6.9), 2.0, "fractional level floors")
+close(WTAGarou.ForcedShiftSeconds(0), 3.0, "forced change at Resolve 0 is the base"); close(WTAGarou.ForcedShiftSeconds(6), 2.0, "forced change at Resolve 6: 2 s")
+close(WTAGarou.ForcedShiftSeconds(10), 1.5, "forced change at Resolve 10: 1.5 s")
+check(WTAGarou.ShiftBaseSeconds(6) == 2.0 and WTAGarou.ShiftBaseSeconds(10) == 1.5 and WTAGarou.ShiftBaseSeconds(0) == 3.0, "the three design anchors")
+for lvl = 1, 10 do check(WTAGarou.ShiftBaseSeconds(lvl) < WTAGarou.ShiftBaseSeconds(lvl - 1), "every Resolve level shortens the channel: " .. lvl) end
+for _, r in ipairs({ 0, 14, 20, 32.5, 50, 61, 80, 100 }) do
+    for _, f in ipairs({ "Glabro", "Hispo", "Lupus", "Homid", "Crinos" }) do
+        close(C(r, f), 3.0, "no Rage gradient and no Crinos snap: " .. f .. " at " .. r)
+    end
+end
+-- the old gradient and snap still work behind their switches (scaled from a 6 s base)
+T.GRADIENT, T.CRINOS_SNAP = true, true
+R.SHIFT_SECONDS[0] = 6.0
+close(C(50, "Glabro"), 6.0, "gradient: plateau 6 s at 50"); close(C(14, "Glabro"), 1.0, "gradient: far end 1 s at 14"); close(C(81, "Homid"), 1.0, "gradient: far end 1 s at 81")
+close(C(50, "Crinos"), 1.0, "snap: Crinos 1 s at any Rage"); close(C(49, "Crinos"), 1.0, "snap: Crinos 1 s at 49")
+close(C(61, "Glabro"), 4.8, "gradient at 61: 6 - 5 * 6/25")
 -- pair offsets (additive, Berzerker table first)
 T.PAIR["Homid>Crinos"] = 0.5; T.PAIR_BERZERKER["Homid>Crinos"] = 0.25
 close(C(50, "Crinos", { form = "Homid", rage = 50 }), 1.5, "general pair offset adds to the snap")
@@ -145,6 +167,15 @@ check(WTAGarou.CenterRage(ahroun) == WTAGarou.BaselineRage(ahroun), "CENTER_ON_B
 close(C(WTAGarou.BaselineRage(ahroun), "Glabro", ahroun), 6.0, "...so the slow plateau sits on the baseline")
 T.CENTER_ON_BASELINE = false
 close(C(50, "Glabro", ahroun), 6.0, "...and back on 50 when off")
+-- gradient never goes above the base, even with the old FAST floor
+R.SHIFT_SECONDS[0] = 0.5
+close(C(0, "Glabro"), 0.5, "gradient: FAST never exceeds the base")
+R.SHIFT_SECONDS[0] = 3.0
+T.GRADIENT, T.CRINOS_SNAP = false, false
+-- pair offsets still ride on the base
+T.PAIR["Homid>Crinos"] = 0.5
+close(C(50, "Crinos", { form = "Homid", rage = 50 }), 3.5, "pair offset adds to the base")
+T.PAIR["Homid>Crinos"] = nil
 -- moon multiplier
 close(WTAGarou.MoonLightMultiplier(0), 1.0, "no moon: x1"); close(WTAGarou.MoonLightMultiplier(1), 0.75, "full exposure: x0.75")
 close(WTAGarou.MoonLightMultiplier(0.5), 0.875, "half exposure: x0.875"); close(WTAGarou.MoonLightMultiplier(7), 0.75, "exposure clamps at 1")
@@ -152,17 +183,22 @@ M.ENABLED = false; close(WTAGarou.MoonLightMultiplier(1), 1.0, "disabled: x1"); 
 -- the whole thing
 local secs, parts
 secs, parts = WTAGarou.ShiftSeconds({ form = "Homid", rage = 50 }, "Crinos", { resolveLevel = 0, exposure = 0 })
-close(secs, 6.0, "Homid -> Crinos at 50: 1 s snap + 5 s buffer = 6 s (the Philodox example)")
-check(parts.body == 1 and parts.buffer == 5 and parts.moon == 1, "breakdown reported")
-secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 49 }, "Crinos", {});           close(secs, 7.0, "Homid -> Crinos at 49: 7 s")
-secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 49.5 }, "Crinos", {});         close(secs, 6.5, "Homid -> Crinos at 49.5: 6.5 s (fractional Rage counts)")
-secs = WTAGarou.ShiftSeconds({ form = "Crinos", rage = 81 }, "Homid", {});           close(secs, 7.0, "Crinos -> Homid at 81: 1 s + 6 s = 7 s")
-secs = WTAGarou.ShiftSeconds({ form = "Crinos", rage = 61, trueForm = "Glabro" }, "Glabro", {}); close(secs, 10.8, "Berzerker Crinos -> Glabro at 61: 4.8 s + 6 s")
-secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 50 }, "Glabro", { exposure = 1 }); close(secs, 4.5, "full moon cuts the 6 s plateau to 4.5 s")
-secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 50 }, "Crinos", { exposure = 1 }); close(secs, 5.75, "full moon: 0.75 s snap + 5 s buffer; the buffer is added AFTER the moon")
-secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 14 }, "Glabro", {});           close(secs, 1.0, "Glabro at 14 has no buffer (and is refused by admission anyway)")
-T.MIN_SECONDS = 2.0
-secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 55 }, "Crinos", { exposure = 1 }); close(secs, 2.0, "MIN_SECONDS floors the lit body time")
+close(secs, 8.0, "Homid -> Crinos at 50: 3 s base + 5 s buffer = 8 s")
+check(parts.body == 3 and parts.buffer == 5 and parts.moon == 1, "breakdown reported")
+secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 49 }, "Crinos", {});           close(secs, 9.0, "Homid -> Crinos at 49: 3 s + 6 s")
+secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 49.5 }, "Crinos", {});         close(secs, 8.5, "Homid -> Crinos at 49.5: 3 s + 5.5 s (fractional Rage counts)")
+secs = WTAGarou.ShiftSeconds({ form = "Crinos", rage = 81 }, "Homid", {});           close(secs, 9.0, "Crinos -> Homid at 81: 3 s + 6 s")
+secs = WTAGarou.ShiftSeconds({ form = "Crinos", rage = 61, trueForm = "Glabro" }, "Glabro", {}); close(secs, 9.0, "Berzerker Crinos -> Glabro at 61: 3 s + 6 s")
+secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 50 }, "Glabro", { exposure = 1 }); close(secs, 2.25, "full moon cuts the 3 s base to 2.25 s")
+secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 50 }, "Crinos", { exposure = 1 }); close(secs, 7.25, "full moon: 2.25 s body + 5 s buffer; the buffer is added AFTER the moon")
+secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 14 }, "Glabro", {});           close(secs, 3.0, "Glabro has no buffer: the base alone")
+secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 50 }, "Glabro", { resolveLevel = 6 }); close(secs, 2.0, "Resolve 6: 2 s")
+secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 50 }, "Glabro", { resolveLevel = 10 }); close(secs, 1.5, "Resolve 10: 1.5 s")
+secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 55 }, "Crinos", { resolveLevel = 10 }); close(secs, 1.5, "Resolve 10 Crinos at the floor: 1.5 s, no buffer")
+secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 50 }, "Crinos", { resolveLevel = 10 }); close(secs, 6.5, "Resolve 10 with a 5-point shortfall: 1.5 s + 5 s")
+secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 50 }, "Glabro", { resolveLevel = 10, exposure = 1 }); close(secs, 1.125, "Resolve 10 full moon: 1.5 x 0.75")
+T.MIN_SECONDS = 4.0
+secs = WTAGarou.ShiftSeconds({ form = "Homid", rage = 55 }, "Crinos", { exposure = 1 }); close(secs, 4.0, "MIN_SECONDS floors the lit body time")
 T.MIN_SECONDS = 0.25
 
 -- ------------------------------------------------- Resolve helpers ----
@@ -236,7 +272,7 @@ climate.night = 0.5; close(WTAGarou.MoonLightExposure(outside), 0.625, "dusk: ha
 climate.night = 0; climate.cloud = 0.5; close(WTAGarou.MoonLightExposure(outside), 0.125, "cloud still cuts the daytime moon")
 climate.cloud = 0; WTAGarou.MoonLight.DAY_SHARE = 0; close(WTAGarou.MoonLightExposure(outside), 0, "DAY_SHARE 0: the old night-only rule")
 WTAGarou.MoonLight.DAY_SHARE = 0.25
-close(WTAGarou.ShiftSeconds({ form = "Homid", rage = 50 }, "Glabro", { exposure = WTAGarou.MoonLightExposure(outside) }), 5.625, "noon full moon: Glabro plateau 6 -> 5.625 s")
+close(WTAGarou.ShiftSeconds({ form = "Homid", rage = 50 }, "Glabro", { exposure = WTAGarou.MoonLightExposure(outside) }), 2.8125, "noon full moon: Glabro base 3 -> 2.8125 s")
 moonFloat = 0; close(WTAGarou.MoonLightExposure(outside), 0, "new moon by day: nothing")
 moonFloat = 0.7
 climate.night = 1; moonFloat = 0.2; close(WTAGarou.MoonLightExposure(outside), 0.2 / 0.7, "crescent: 0.2 / 0.7 of full")
@@ -327,7 +363,7 @@ check(lastOf("TransformDenied") and lastOf("TransformDenied").reason == "not_eno
 sp.level = 4; sent = {}
 WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", sp, { form = "Crinos" })
 check(lastOf("TransformAccepted") and lastOf("TransformAccepted").buffer == 6, "Resolve 4 at 45: admitted, +6 s")
-close(lastOf("TransformAccepted").seconds, 7.0, "...for a 7 s channel")
+close(lastOf("TransformAccepted").seconds, 8.33, "...for an 8.33 s channel (Resolve 4 base 2.33 s + 6 s)")
 WTAGarou.HandleClientCommand("WTAGarou", "TransformCancel", sp, { form = "Crinos" })
 -- the debug level setter
 -- Server uses the actual perk for both the preview and the next countdown.

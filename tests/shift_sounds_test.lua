@@ -136,10 +136,21 @@ check(SS.onChannelEnd(e) == nil and #e.played == 2, "onChannelEnd without comple
 check(names.CRINOS_START == "WTAGarou_CrinosShiftStart", "Crinos start cue name")
 local c = newPlayer(6)
 clock = 9000
-check(SS.onChannelStart(c, "Crinos") == 1 and c.played[1] == "WTAGarou_FormShift" and c.played[2] == "WTAGarou_CrinosShiftStart",
-    "0.4.84: Crinos channel opens the bed, then the Crinos voice")
-clock = clock + 4
-check(SS.onChannelTick(c) == nil and #c.played == 2, "Crinos channel never repeats its voice (1 s channel)")
+-- Next update: a beast channel opens only the bed; the voice comes from the random roll
+check(SS.onChannelStart(c, "Crinos") == 1 and #c.played == 1 and c.played[1] == "WTAGarou_FormShift",
+    "Next update: Crinos channel opens only the bed, no immediate voice")
+local realRandom = SS.random
+SS.random = function() return 0.99 end
+clock = clock + 0.1
+check(SS.onChannelTick(c) == nil and #c.played == 1, "no grunt before the first roll delay")
+clock = clock + 0.3
+check(SS.onChannelTick(c) == nil and #c.played == 1, "a failed roll plays nothing")
+SS.random = function() return 0.0 end
+clock = clock + 0.5
+check(SS.onChannelTick(c) ~= nil and c.played[2] == "WTAGarou_CrinosShiftStart", "a passed roll plays the Crinos voice")
+clock = clock + 0.5
+check(SS.onChannelTick(c) == nil and #c.played == 2, "the Crinos minimum gap blocks a second grunt")
+SS.random = realRandom
 check(SS.onChannelEnd(c, true) == 3 and c.played[3] == "WTAGarou_FormShiftEnd", "Crinos channel still gets the quiet end cue on perform")
 check(#SS.fades == 2, "both the bed and the Crinos voice fade under the end cue")
 SS.fades = {}
@@ -176,9 +187,13 @@ w.getModData = nil
 local realGetData = WTAGarou.GetData
 WTAGarou.GetData = function(player) if player == w then return { form = "Hispo" } end return realGetData(player) end
 clock = 11000
-check(SS.onChannelStart(w, "Glabro") == 1 and w.played[1] == "WTAGarou_FormShift" and w.played[2] == "WTAGarou_HispoGrowl", "Hispo channel: bed + the Hispo growl as the voice")
-clock = clock + 2.5
-check(SS.onChannelTick(w) == 3 and w.played[3] == "WTAGarou_HispoGrowl" and w.stopped[#w.stopped] == 2, "wolf voice repeats (previous instance stopped)")
+check(SS.onChannelStart(w, "Glabro") == 1 and #w.played == 1 and w.played[1] == "WTAGarou_FormShift", "Hispo channel: bed only at the start")
+SS.random = function() return 0.0 end
+clock = clock + 0.4
+check(SS.onChannelTick(w) == 2 and w.played[2] == "WTAGarou_HispoGrowl", "Hispo channel: the growl comes from a passed roll")
+clock = clock + 1.5
+check(SS.onChannelTick(w) == 3 and w.played[3] == "WTAGarou_HispoGrowl" and w.stopped[#w.stopped] == 2, "wolf voice repeats after its gap (previous instance stopped)")
+SS.random = realRandom
 SS.fades = {}
 check(SS.onChannelEnd(w) == nil and #SS.fades == 2, "cancel fades the bed and the wolf voice")
 WTAGarou.GetData = realGetData

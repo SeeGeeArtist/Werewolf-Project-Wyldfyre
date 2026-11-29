@@ -85,6 +85,7 @@ check(messages[#messages]=="[WTAGarou][PanicTrace] finished at 600-line safety l
 check(md.WTAGarou.rage==25 and panic==0 and stress==0.1,"stats/rage unchanged")
 -- Verify the normal chat and console entry points, not just the module.
 package.loaded.WTAGarouPanicTrace=true
+package.loaded.WTAGarouSoundLog=true
 package.loaded.WTAGarouNet=true
 package.loaded.WTAGarouGrant=true
 Events.OnAddMessage={Add=function() end}; Events.OnGameStart={Add=function() end}
