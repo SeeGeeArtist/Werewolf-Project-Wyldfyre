@@ -6,6 +6,12 @@ public final class HaloLiftTest {
     static int checks;
     static void check(boolean ok, String msg) { checks++; if (!ok) throw new AssertionError(msg); }
 
+    public static final class FakeBar {
+        double y = 300;
+        public Double getY() { return y; }
+        public void setY(double v) { y = v; }
+    }
+
     public static void main(String[] args) throws Exception {
         Class<?> rt = Class.forName("wtagarou.visuals.HaloLiftRuntime");
         Method set = rt.getMethod("set", Object.class, double.class);
@@ -33,6 +39,21 @@ public final class HaloLiftTest {
         v.y = 500f;
         enter.invoke(null, crinos); adjust.invoke(null, 1f, v); exit.invoke(null);
         check(v.y == 500f, "lift 0 clears");
+
+        // The action progress bar: same lift, same zoom rule.
+        Method bar = rt.getDeclaredMethod("adjustBar", Object.class, Object.class, float.class);
+        bar.setAccessible(true);
+        Object big = new Object();
+        set.invoke(null, big, 76.0);
+        FakeBar b = new FakeBar();
+        bar.invoke(null, b, big, 1f);
+        check(Math.abs(b.y - 224.0) < 0.01, "bar raised 76 px at zoom 1 (" + b.y + ")");
+        b.y = 300; bar.invoke(null, b, big, 2f);
+        check(Math.abs(b.y - 262.0) < 0.01, "bar lift halves at zoom 2 (" + b.y + ")");
+        b.y = 300; bar.invoke(null, b, new Object(), 1f);
+        check(b.y == 300, "bar untouched for a player with no lift");
+        Class<?> barPatch = Class.forName("wtagarou.visuals.HaloLiftBarPatch");
+        check(barPatch.getAnnotations().length > 0, "bar patch is annotated");
 
         Class<?> coords = Class.forName("wtagarou.visuals.HaloLiftCoordsPatch");
         Class<?> render = Class.forName("wtagarou.visuals.HaloLiftRenderPatch");

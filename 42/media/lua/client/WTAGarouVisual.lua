@@ -791,6 +791,13 @@ function Visual.refresh(player, force)
     applySaddlebag(player, form)
     applyHarness(player, form)
     local vehicle = player.getVehicle and player:getVehicle()
+    -- Dec 2 night: debug-log switches (WTAGarou.Diagnostics) reach the Java loggers.
+    if WTAGarouJava and WTAGarouJava.setDiagnostics then
+        pcall(function()
+            local d = WTAGarou.Diagnostics or {}
+            WTAGarouJava.setDiagnostics(d.SOUND_AUDIT == true, d.PERF == true)
+        end)
+    end
     refreshWolf(player, WTAGarou.EnableDirectWolf == true
         and not vehicle and (form == "Hispo" or form == "Lupus"), force)
     local coat = remote and remote.wolfCoat or (md.WTAGarou and md.WTAGarou.wolfCoat) or "default"

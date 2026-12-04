@@ -40,6 +40,8 @@ Wild werewolves that gave in to the beast now hunt survivors at night, alone or 
 [*]Every shift now takes 3 seconds base, down to 1.5 seconds at Resolve 10, whatever your Rage. Forced shifts use the same time.
 [*]Cursed werewolves: picking a beast form during the 100-Rage countdown changes you at once. Forced changes cannot be cancelled with Escape or B. The Human button is gone from the cursed panel.
 [*]At Resolve 0 a shift can let out a yell that zombies and players hear.
+[*]Cursed werewolves now earn Resolve from their shifts: the same as a born Garou (3, or 5 into Berserker), once a minute, and one and a half times that if you pick the form before the countdown ends. Resisting pays as before.
+[*]New Sandbox option, [b]Resolve XP multiplier[/b] (default 1, up to 10), scales every Resolve XP award. It is saved with each world, so a world made before this update keeps the default until its Sandbox settings are changed.
 [/list]
 
 [h3]Sounds and Interface[/h3]
@@ -47,7 +49,7 @@ Wild werewolves that gave in to the beast now hunt survivors at night, alone or 
 [*]Beast forms growl and bark instead of making human grunts, coughs and yells. Savages no longer groan like zombies.
 [*]Berserker vault and effort grunts are a mix of its growl, the shift roar and the Near-Wolf growl.
 [*]The Rage panel title shows [b]Moon NN%[/b], fading as the moon falls.
-[*]Name and halo text sit higher over Glabro and Berserker. Resolve level-ups show the right name.
+[*]Name, halo text and the channel progress bar sit higher over Glabro and Berserker. Resolve level-ups show the right name.
 [/list]
 
 [h3]Fixes and Changes[/h3]
@@ -56,5 +58,5 @@ Wild werewolves that gave in to the beast now hunt survivors at night, alone or 
 [*]Savages no longer spin in place when you turn a corner.
 [*]The Startup panel clears when you continue with a new single-player character.
 [*]The experimental Frenzy state is switched off and hidden.
-[*]New log tools: /garou audio and /garou soundlog.
+[*]The sound audit and perf debug logs are off by default, so the console stays readable. [b]/garou audio on[/b] turns the audit back on.
 [/list]

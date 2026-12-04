@@ -46,7 +46,9 @@ public final class SoundAudit {
     private static final Map<String, Row> ROWS = new LinkedHashMap<>();
     private static final Map<Object, String> FORMS = Collections.synchronizedMap(new WeakHashMap<>());
     static LongSupplier clock = System::nanoTime;
-    static boolean enabled = true;
+    /** Off by default since Dec 2 night (its job, finding stray human sounds in beast forms, is done).
+     *  Lua turns it on from WTAGarou.Diagnostics.SOUND_AUDIT or /garou audio on. */
+    static volatile boolean enabled = false;
     static boolean captureStacks = true;
     private static long ordinaryZombieSkipped, dropped, newLines, lastSummary, countAtSummary, total;
     private static boolean started;
@@ -59,6 +61,7 @@ public final class SoundAudit {
     }
     public static void clear(Object character) { if (character != null) FORMS.remove(character); }
     public static void clearAll() { FORMS.clear(); }
+    public static void setEnabled(boolean on) { enabled = on; }
 
     // ------------------------------------------------------------ record --
     /** Called from the emitter patches after the engine call. Never throws. */

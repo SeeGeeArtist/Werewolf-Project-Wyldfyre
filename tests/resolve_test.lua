@@ -249,6 +249,23 @@ check(WTAGarou.Resolve.grant(gp, 3, "SHIFT") == 3 and gp.xp == 5328, "boosted ad
 gp.getXp = nil
 addXp = nil
 check(WTAGarou.Resolve.grant(fakePlayer(10), 25, "RESIST") == 0, "no XP at the cap")
+-- Next update: sandbox "Resolve XP multiplier" scales every award (and what the client is told).
+SandboxVars = { WTAGarou = { ResolveXpMultiplier = 2 } }
+local mp = fakePlayer(0)
+check(WTAGarou.Resolve.grant(mp, 5, "SHIFT") == 10 and mp.xp == 10, "multiplier 2: Resolve XP doubled")
+SandboxVars.WTAGarou.ResolveXpMultiplier = 0.5
+check(WTAGarou.Resolve.grant(mp, 5, "SHIFT") == 2.5 and mp.xp == 12.5, "multiplier 0.5: half, fractions kept")
+SandboxVars.WTAGarou.ResolveXpMultiplier = 0
+check(WTAGarou.Resolve.grant(mp, 5, "SHIFT") == 0 and mp.xp == 12.5, "multiplier 0: no Resolve XP")
+SandboxVars.WTAGarou.ResolveXpMultiplier = 999
+check(WTAGarou.Settings.ResolveXpMultiplier() == 10, "capped at 10")
+SandboxVars.WTAGarou.ResolveXpMultiplier = "bad"
+check(WTAGarou.Settings.ResolveXpMultiplier() == 1, "unreadable value: normal amount")
+SandboxVars = nil
+check(WTAGarou.Settings.ResolveXpMultiplier() == 1 and WTAGarou.Resolve.grant(fakePlayer(0), 5, "SHIFT") == 5, "no sandbox: normal amount")
+-- Dec 2 night: solved-problem debug logs are off (confirmed-only branch: sound audit and perf counter).
+local D = WTAGarou.Diagnostics
+check(D and D.SOUND_AUDIT == false and D.PERF == false, "old debug logs default off")
 R.CLIENT_APPLIES_XP = true
 local cp = fakePlayer(0)
 check(WTAGarou.Resolve.grant(cp, 25, "RESIST") == 25 and cp.xp == 0, "CLIENT_APPLIES_XP: the server only validates")
@@ -355,6 +372,81 @@ check(lastOf("ResolveXP").amount == 8 and sp.xp == 30, "sixth resist: +8")
 sd.resists = 0; sd.crinosCountdownAt = 1; clock = clock + 61; sent = {}
 WTAGarou.HandleClientCommand("WTAGarou", "ResistRequest", sp, {})
 check(lastOf("ResolveXP").amount == 3 and lastOf("ResolveXP").kind == "RESIST_SINGLE" and sp.xp == 33, "a reset streak starts over at the small award")
+
+-- ------------------------------------------- cursed shift XP (Next update) ----
+-- A cursed werewolf's shifts are all forced. Each completed one pays the same as a Garou shift;
+-- choosing the form while the timer runs (shifting early) pays 1.5 times that, still under the
+-- RESIST bonus (8); the one-per-minute shift cooldown is shared.
+check(R.XP.CURSED_EARLY_SHIFT_MULT == 1.5 and R.XP.SHIFT * R.XP.CURSED_EARLY_SHIFT_MULT < R.XP.RESIST
+    and R.XP.CRINOS_SHIFT * R.XP.CURSED_EARLY_SHIFT_MULT < R.XP.RESIST, "early cursed shifts stay below the resist bonus")
+local savedIsCursed = WTAGarou.IsCursed
+sd.cursedActive = true; sd.cursedInit = true; sd.cursedForm = "Hispo"
+local function forcedShift(from, to)
+    sd.form = from; sd.pendingForm = to; sd.pendingFrom = from; sd.pendingCost = 0; sd.pendingForced = true
+    sd.pendingExpiresAt = getTimestamp() + 30
+    sent = {}
+    WTAGarou.HandleClientCommand("WTAGarou", "TransformConfirm", sp, { form = to })
+end
+local base = sp.xp
+clock = clock + 61; sd.resolveShiftXpAt = nil
+forcedShift("Homid", "Hispo")
+check(lastOf("ResolveXP") and lastOf("ResolveXP").amount == 3 and lastOf("ResolveXP").kind == "SHIFT" and sp.xp == base + 3,
+    "cursed forced shift at 100 Rage: the base shift amount (3)")
+clock = clock + 10
+forcedShift("Hispo", "Homid")
+check(not lastOf("ResolveXP") and sp.xp == base + 3, "cursed return 10 s later: the same cooldown blocks it")
+clock = clock + 61
+forcedShift("Hispo", "Homid")
+check(lastOf("ResolveXP") and lastOf("ResolveXP").amount == 3, "cursed forced return at 0 Rage after the cooldown: 3")
+clock = clock + 61
+forcedShift("Homid", "Crinos")
+check(lastOf("ResolveXP") and lastOf("ResolveXP").amount == 5 and lastOf("ResolveXP").kind == "CRINOS_SHIFT",
+    "cursed forced shift into Crinos: the base Crinos amount (5)")
+-- shifting early: choose the form while the countdown runs
+clock = clock + 61
+WTAGarou.IsCursed = function() return true end
+sd.form = "Homid"; sd.pendingForm, sd.pendingForced, sd.pendingExpiresAt = nil, nil, nil
+sd.crinosCountdownAt = getTimestamp(); sd.crinosCountdownSeconds = 10; sent = {}
+WTAGarou.HandleClientCommand("WTAGarou", "TransformRequest", sp, { form = "Hispo" })
+check(sd.pendingForced == true and sd.pendingForm == "Hispo" and sd.cursedEarlyShift == true, "form chosen during the timer starts the shift early and marks it")
+WTAGarou.HandleClientCommand("WTAGarou", "TransformConfirm", sp, { form = "Hispo" })
+check(lastOf("ResolveXP") and lastOf("ResolveXP").amount == 4.5 and lastOf("ResolveXP").kind == "SHIFT" and sd.cursedEarlyShift == nil,
+    "early cursed shift: 3 x 1.5 = 4.5, flag cleared")
+clock = clock + 5
+forcedShift("Hispo", "Homid")
+check(not lastOf("ResolveXP"), "the early shift started the same cooldown for the next one")
+-- the early mark never leaks into a later forced shift
+clock = clock + 61
+forcedShift("Homid", "Hispo")
+check(lastOf("ResolveXP") and lastOf("ResolveXP").amount == 3, "a later timer-expiry shift is back to the base amount")
+-- a Garou's forced shift still pays nothing
+sd.cursedActive = false; WTAGarou.IsCursed = savedIsCursed
+clock = clock + 61
+forcedShift("Homid", "Crinos")
+check(not lastOf("ResolveXP"), "a Garou's forced shift still pays nothing")
+
+-- Dec 2 night: the stored skill name is repaired before an XP award so the level-up halo says "Resolve".
+do
+    local PN = dofile(root .. "/42/media/lua/shared/WTAGarouPerkNames.lua")
+    local savedPerks, savedGetText, savedPF = Perks, getText, PerkFactory
+    local stored = { name = "IGUI_perks_WTAGarou_Resolve" }
+    function stored:getName() return self.name end
+    function stored:setName(n) self.name = n end
+    Perks = { WTAGarou_Resolve = stored }
+    getText = function(k) if k == "IGUI_perks_WTAGarou_Resolve" then return "Resolve" end return k end
+    check(PN.ensure() == true and stored.name == "Resolve", "a raw stored skill name is repaired to Resolve before the XP lands")
+    check(PN.ensure() == true and stored.name == "Resolve", "already right: left alone")
+    local reread = 0
+    local plain = { name = "WTAGarou_Resolve" }
+    function plain:getName() return self.name end
+    Perks = { WTAGarou_Resolve = plain }
+    PerkFactory = { initTranslations = function() reread = reread + 1; plain.name = "Resolve" end }
+    check(PN.ensure() == true and reread == 1 and plain.name == "Resolve", "no setName: the game's own re-read is used")
+    getText = function(k) return k end
+    plain.name = "WTAGarou_Resolve"
+    check(PN.ensure() == false and plain.name == "WTAGarou_Resolve", "translations not loaded yet: nothing is touched")
+    Perks, getText, PerkFactory = savedPerks, savedGetText, savedPF
+end
 sd.resolveShiftXpAt = nil
 -- the level widens the admission window on the real server path
 sd.form = "Homid"; sd.rage = 45; sd.formChangedAt = 0; sd.crinosCountdownAt = nil; sd.resistRestUntil = nil; sd.resists = 0; sp.level = 0; sent = {}

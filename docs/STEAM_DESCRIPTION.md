@@ -11,7 +11,7 @@ says so under "Known limits".
 
 ## Short description (mod.info and workshop.txt)
 
-Play a Garou werewolf in Build 42: five forms (Human, Near-Human, the Berzerker war form, Near-Wolf, Wolf) with their own bodies, channelled cancellable shifts, a situational Rage economy, forced war-form at 100 Rage, fast healing that purges the Knox virus, jaw carry and saddlebags for the wolf forms, controller and Steam Deck wheels, solo and multiplayer. Humans get a real counter-kit: silver rounds for every calibre, forged silver weapons, silver nitrate coatings, scattered silver and silver smoke bombs that burn werewolves. Requires ZombieBuddy.
+Play a born Garou or a Cursed Werewolf in Build 42: four non-human forms with their own visuals, audio, and stats; channelled shifts, situational or moon-driven Rage, Resolve skill progression, fast healing, jaw carry and saddlebags, controller and Steam Deck wheels, solo and multiplayer. Hostile werewolves spawn with a 60-second directional warning. Sleep at high Rage or under bright moonlight and a Frenzy Dream carries you outside. Both Werewolf and Cursed Werewolf traits include Keen Hearing, Cat's Eyes, Fast Healing, and Hearty Appetite. Catch or spread lycanthropy through werewolf bites, moonlit tainted water, or Selene's pact; and plenty of sandbox options. Includes an arsenal of craftable silver countermeasures, including silver ammo and silver-forged weapons. But you can also silver-coat weapons, doors, window bars and barricades, and can even scatter silver fragments on ground tiles to burn werewolf feet, slowing them down. Requires ZombieBuddy.
 
 ## Long description
 

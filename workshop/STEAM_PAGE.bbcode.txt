@@ -1,21 +1,34 @@
 [h1]Werewolf: Project Wyldfyre[/h1]
-[i]A Werewolf: The Apocalypse fan mod for Project Zomboid Build 42. Shapeshift as a born Garou, suffer a classic moon-driven werewolf curse, or hunt them with silver in multiplayer.[/i]
+[i]A Werewolf: The Apocalypse fan mod for Project Zomboid Build 42. Shapeshift as a born Garou, suffer a classic moon-driven werewolf curse, or hunt werewolves with silver, with spawning wild packs that hunt you.[/i]
 
 [b]Requires [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853]ZombieBuddy[/url].[/b] Choose [b]Allow[/b] when prompted for the "Werewolf: Project Wyldfyre" Java module.
 [b][url=https://discord.gg/b2gpX7JSbm]Join the Discord[/url][/b] to follow development and share feedback.
 
 [h2]Two Ways to Be a Werewolf[/h2]
-Run both werewolf styles together in solo or multiplayer, or configure [b]Sandbox > WTAGarou[/b] for only the rules you want:
+Run both werewolf types together in solo or multiplayer, or configure [b]Sandbox > WTAGarou[/b] for only the werewolf types you want:
 [list]
-[*][b]Born Werewolf (World of Darkness Garou)[/b]: shapeshift at will across five forms, pick your origin, coat and beast cosmetics, and manage Rage driven by fear, pain, stress and combat.
-[*][b]Cursed Werewolf (Classic Lycanthropy)[/b]: start cursed or catch hidden lycanthropy in play from a werewolf's bite, swearing Selene's pact to purge a Knox infection, or drinking tainted natural water under bright moonlight. Only the moon fills your Rage, forcing a change into your chosen beast form until your Rage burns out.
+[*][b]Born Werewolf (World of Darkness Garou)[/b]: shapeshift at will across five forms, with a forced shift at 100 Rage, unless you Resist to postpone it. Pick your origin, baseline rage, coat, and beast cosmetics with the Startup panel. Control your Rage by managing fear, pain, stress, and other moodles. Landing attacks reduce rage somewhat, and hunger or thirst make rage management less effective.
+[*][b]Cursed Werewolf (Hollywood Lycanthropy)[/b]: shapeshifting is involuntary, driven by moonlight. Start with the Cursed Werwolf trait or catch lycanthropy in-game from a werewolf's bite. Just like the Knox virus, if you get a bite from a werewolf attack (except from a garou), you have lycanthropy, and it's only a matter of days before you have your first change. You will not see it coming. You can also agree to Selene's pact to heal a zombie bite, or drink (directly, not from a container) tainted natural water under bright moonlight. Only the moon fills your Rage. Choose your beast form and, at 100 Rage, the change is forced. Use the Resist command to postpone the transformation. But once it starts it cannot be cancelled, and it lasts until your Rage burns out.
+[/list]
+
+[h2]Savage Werewolves[/h2]
+A new enemy for everyone, human or werewolf. Wild werewolves that gave in to the beast hunt survivors at night, alone or in packs, in solo and multiplayer.
+[list]
+[*][b]Three kinds[/b]: the common Wolf, the heavier Near-Wolf and the rare bipedal Berserker.
+[*][b]A warning, not an ambush[/b]: before a pack appears, everyone nearby hears a distant howl and a message tells you which way it is coming from. Get far enough away before the countdown ends (default: 60s) and the spawn is cancelled.
+[*][b]Moonlight, nighttime, mist and forest[/b]: weighted spawn chance rises with nighttime, moonlight, fog, or the number pf nearby trees, or after you kill a lot of zombies. The default spawn chance is low (2 percent an hour), and every spawn chance weight is a Sandbox setting.
+[*][b]Packs remember[/b]: a pack that finds you and then despawns comes back later, with the same pack members, for the player it met first, or the player who did the most direct damage to the pack as a whole. There's a setting for how long a pack will keep hunting you if they despawn. If you leave even one of them alive, that werewolf will find you again if there's another spawning in that timeframe. And if a pack despawns, then the spawn chance rises significantly.
+[*][b]They fight everything[/b]: once a savage werewolf is on the hunt, it attacks the nearest living thing; players, zombies or animals (in that order), and calls its packmates when it finds something to fight. They look for windows and doors to reach you. So get your silver countermeasures ready. They take triple damage from silver weapons and ammo. And scattered silver fragments slow them down for a few minutes. The Berserker uses door handles and removes plank barricades. So coat those with silver nitrate to burn them. They should give up on an entrance if it burns them. The Wolf and Near-Wolf can only bash in doors and windows, and they get burned with silver coating too..
+[*][b]Silver works[/b]: silver weapons and silver rounds do triple damage. Scattered silver burns them and makes them limp. Savage werewolves carry nothing, and wear nothing.
+[*][b]Admin tools[/b]: admins and game managers can right-click the ground to start a howl countdown or spawn a pack, or use /savage commands and a pack manager panel to spawn any number or kind.
 [/list]
 
 [h2]Core Features[/h2]
 [list]
-[*][b]Five Shapeshifting Forms[/b]: Human, Near-Human, towering Berzerker war-form, dire Near-Wolf, and nimble Wolf — with custom bodies, gradual scaling, bloody metamorphosis visuals, jaw carry, saddlebags, and live cosmetic toggles.
-[*][b]Rage, Resolve & Superhuman Healing[/b]: resist forced changes at peak Rage to train [b]Resolve[/b], unlocking Berzerker zombie charges, staggering roars and wooden-door smashing. Heavy beast forms rapidly close wounds and burn out Knox zombie infection.
-[*][b]Silver & Hunter Counterplay[/b]: silver sears werewolf skin on contact and blocks regeneration. Human survivors can craft silver rounds, forged or silver-nitrate-coated blades, scattered doorway traps, and silver smoke bombs.
+[*][b]Five Shapeshifting Forms[/b]: Human, Near-Human, towering Berserker war-form, dire Near-Wolf, and nimble Wolf — with custom bodies, gradual scaling, bloody metamorphosis visuals, jaw carry, saddlebags, and live cosmetic toggles.
+[*][b]Rage, Resolve & Superhuman Healing[/b]: resist forced changes at peak Rage to train [b]Resolve[/b], unlocking Berserker zombie charges, staggering roars and wooden-door smashing. Resolve also speeds up every shift (3 seconds base, 1.5 at Resolve 10). Cursed werewolves earn Resolve from their shifts, and a Sandbox option scales all Resolve XP. Heavy beast forms rapidly close wounds and burn out Knox zombie infection. Both traits include Keen Hearing.
+[*][b]Frenzy Dream[/b]: sleep at high Rage, under a bright moon as a cursed werewolf, or in Berserker form, and you wake far away without clothes, with the zombies around you gone.
+[*][b]Silver & Hunter Counterplay[/b]: silver sears werewolf skin on contact and blocks regeneration. Human survivors can craft silver rounds, forged or silver-nitrate-coated blades and wooden weapons, scattered doorway traps, and silver smoke bombs. Silver nitrate can also coat doors, window bars and barricades, so a bare werewolf hand burns on them.
 [*][b]Built-In Guides, Sandbox & Steam Deck Support[/b]: three tailored in-game guides (Born Werewolf, Cursed Werewolf, and Hunter's Guide via the Rage panel or [b]/garou guide[/b]) plus detailed tooltips cover every mechanic in play. Includes full controller and Steam Deck radial menus.
 [/list]
 
@@ -31,6 +44,7 @@ Run both werewolf styles together in solo or multiplayer, or configure [b]Sandbo
 [url=https://github.com/SeeGeeArtist/Werewolf-Project-Wyldfyre]GitHub source code and issue tracker[/url] (code: GPL-3.0-or-later; asset permissions differ).
 [list]
 [*]Wolf body, animations, wolf sounds and Crinos head: adapted from [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3581134738]B42 Tame-able Wolves[/url] by Freylith, with permission. Freylith is a contributor. These assets may not be extracted or re-uploaded.
+[*]Savage Werewolf: the idea of a rare, hard enemy built on a tagged zombie was inspired by [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3802964456]Boss Zombie[/url] by JayLu. Nothing is copied; the similarity is conceptual only.
 [*]Shift-completion whoosh: "5 Everyday Whooshes" by Tomlija, [url=https://freesound.org/s/175183/]Freesound[/url] (CC BY 3.0), modified.
 [*]All other code, models, UI, artwork and sounds: SeeGeeArtist, with assistance from Perplexity.
 [*]Werewolf: The Apocalypse and the Garou belong to Paradox Interactive / White Wolf. Unaffiliated, non-commercial fan work.

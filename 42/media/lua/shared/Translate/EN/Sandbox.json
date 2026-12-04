@@ -20,6 +20,8 @@
     "Sandbox_WTAGarou_AllowLycanthropyPact_tooltip": "A human player infected with the Knox virus who reaches 60 percent or higher moonlight exposure receives Selene's pact, a one-time offer to purge the undead plague in exchange for a hidden lycanthropy curse. Only works when the Cursed Werewolf trait is allowed.",
     "Sandbox_WTAGarou_AllowLycanthropyWater": "Allow lycanthropy from moonlit tainted water",
     "Sandbox_WTAGarou_AllowLycanthropyWater_tooltip": "A human player who drinks directly from a puddle or natural tainted water source at 60 percent or higher moonlight exposure contracts a hidden lycanthropy curse. Drinking from bottles or plumbed fixtures does not spread it. Only works when the Cursed Werewolf trait is allowed.",
+    "Sandbox_WTAGarou_ResolveXpMultiplier": "Resolve XP multiplier",
+    "Sandbox_WTAGarou_ResolveXpMultiplier_tooltip": "Multiplies every Resolve XP award (resisting a forced shift, shifting, shifting to Crinos). 1 is the normal amount, 2 is double, 0.5 is half, 0 gives no Resolve XP. It does not change the level thresholds or the other skills.",
     "Sandbox_WTAGarou_SavageEnabled": "Savage Werewolf: enabled",
     "Sandbox_WTAGarou_SavageEnabled_tooltip": "Turns Savage Werewolves on or off. On: wild werewolves can show up and hunt players. Off: none spawn and none are rolled for.",
     "Sandbox_WTAGarou_SavageBaseChance": "Savage Werewolf: spawn chance per hour, best case (percent)",

@@ -581,7 +581,10 @@ local function handleServerCommand(module, command, args, directPlayer)
         if hud and hud.pushNotice and (tonumber(args.amount) or 0) > 0 then
             local what = ({ RESIST = "You held the Rage down.", RESIST_SINGLE = "You held the Rage down.", CRINOS_SHIFT = "The change obeyed you.",
                             SHIFT = "The change obeyed you." })[tostring(args.kind)] or "Resolve."
-            hud:pushNotice(string.format("%s Resolve +%d.", what, tonumber(args.amount)))
+            -- Next update: amounts can be fractions now (cursed shifts, the XP multiplier).
+            local amt = tonumber(args.amount)
+            local shown = (amt == math.floor(amt)) and string.format("%d", amt) or string.format("%.1f", amt)
+            hud:pushNotice(string.format("%s Resolve +%s.", what, shown))
         end
         return
     end

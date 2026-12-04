@@ -45,6 +45,45 @@ function PN.fix(reason)
     return ok and not PN.isRaw(after)
 end
 
+-- Dec 2 night: the level-up halo ("+1 <name>") reads the stored skill name at the moment the XP
+-- lands, so check it right before every Resolve XP award (see WTAGarouResolve.lua addXpTo) and
+-- repair it if it is not the translated name. Cheap: two string reads when it is already right.
+local lastEnsure
+function PN.ensure(id)
+    id = id or "WTAGarou_Resolve"
+    local expected
+    pcall(function() expected = getText("IGUI_perks_" .. id) end)
+    if expected == nil or PN.isRaw(expected) then return false end   -- translations not loaded yet
+    local name = PN.nameOf(id)
+    if name == expected then return true end
+    pcall(function()
+        local perk = Perks and Perks[id]
+        if perk and perk.setName then perk:setName(expected) end
+    end)
+    if PN.nameOf(id) ~= expected then
+        pcall(function() if PerkFactory and PerkFactory.initTranslations then PerkFactory.initTranslations() end end)
+    end
+    local after = PN.nameOf(id)
+    local note = tostring(name) .. " -> " .. tostring(after)
+    if lastEnsure ~= note then
+        lastEnsure = note
+        print("[WTAGarou][Perks] fixed the stored name of " .. id .. " before an XP award: " .. note)
+    end
+    return after == expected
+end
+
+if Events and Events.LevelPerk then
+    -- Log only: what the game stored for our skills when one levelled up.
+    Events.LevelPerk.Add(function(owner, perk, level)
+        pcall(function()
+            local text = tostring(perk)
+            if text:find("WTAGarou", 1, true) or text:find("Resolve", 1, true) then
+                print("[WTAGarou][Perks] level-up " .. text .. " -> " .. tostring(level) .. "; stored name \"" .. tostring(perk.getName and perk:getName()) .. "\"")
+            end
+        end)
+    end)
+end
+
 if Events then
     if Events.OnGameBoot then Events.OnGameBoot.Add(function() PN.fix("boot") end) end
     if Events.OnGameStart then Events.OnGameStart.Add(function() PN.fix("game start") end) end

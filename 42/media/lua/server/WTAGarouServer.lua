@@ -379,6 +379,8 @@ end
 local function completeReservedShift(player, d, target, now, lost)
     local previousForm = d.form
     local forced = d.pendingForced and true or false
+    local early = d.cursedEarlyShift == true   -- cursed: chose the form during the timer
+    d.cursedEarlyShift = nil
     local cost = tonumber(d.pendingCost) or 0
     if WTAGarou.ShiftYell and WTAGarou.ShiftYell.cancel then WTAGarou.ShiftYell.cancel(player) end
     -- Next update: the locked first cursed change has landed.
@@ -406,8 +408,16 @@ local function completeReservedShift(player, d, target, now, lost)
     completedShiftEffects(player, previousForm, target, forced)
     -- 0.5.0: a small Resolve reward for a COMPLETED voluntary shift, at
     -- most one per SHIFT_COOLDOWN_S. Forced shifts and cancels give nothing.
+    -- Next update: a cursed werewolf's shifts are all forced by the curse. Each completed one earns
+    -- the same amount as a Garou's voluntary shift (shared SHIFT_COOLDOWN_S); choosing the form
+    -- while the forced-shift timer runs earns CURSED_EARLY_SHIFT_MULT times that. A Garou's
+    -- forced shifts pay nothing.
     if not forced then
         WTAGarou.AwardResolve(player, d, target == "Crinos" and "CRINOS_SHIFT" or "SHIFT", now)
+    elseif d.cursedActive then
+        local XP = (WTAGarou.Resolve or {}).XP or {}
+        local share = early and (tonumber(XP.CURSED_EARLY_SHIFT_MULT) or 1.5) or 1
+        WTAGarou.AwardResolve(player, d, target == "Crinos" and "CRINOS_SHIFT" or "SHIFT", now, share)
     end
 end
 
@@ -469,6 +479,7 @@ local function forceCrinosShift(p, d, now)
     d.pendingFrom      = d.form
     d.pendingCost      = d.cursedActive and 0 or (WTAGarou.GetForm("Crinos").rageCost or 0)
     d.pendingForced    = true
+    d.cursedEarlyShift = nil   -- set by the form-chosen-during-countdown path, after this returns
     d.pendingExpiresAt = firstCursed and (now + math.ceil(seconds) + 5) or (now + 6)
     -- Only now is the timer spent: the form is already chosen and reserved.
     d.crinosCountdownAt = nil
@@ -581,10 +592,10 @@ WTAGarou.ResistCountdown = resistCountdown
 -- ResolveXP notice either way; it applies the amount itself only when
 -- Resolve.CLIENT_APPLIES_XP is set.
 -- ---------------------------------------------------------------------------
-function WTAGarou.AwardResolve(player, d, kind, now)
+function WTAGarou.AwardResolve(player, d, kind, now, share)
     local R = WTAGarou.Resolve or {}
     local XP = R.XP or {}
-    local amount = tonumber(XP[kind]) or 0
+    local amount = (tonumber(XP[kind]) or 0) * (tonumber(share) or 1)
     if amount <= 0 or not d then return 0 end
     now = tonumber(now) or getTimestamp()
     if kind ~= "RESIST" then
@@ -595,7 +606,8 @@ function WTAGarou.AwardResolve(player, d, kind, now)
     local granted = amount
     if R.grant then granted = R.grant(player, amount, kind) end
     if (granted or 0) <= 0 then return 0 end
-    print(string.format("[WTAGarou][Resolve] +%d XP (%s)", granted, tostring(kind)))
+    local mult = WTAGarou.Settings and WTAGarou.Settings.ResolveXpMultiplier and WTAGarou.Settings.ResolveXpMultiplier() or 1
+    print(string.format("[WTAGarou][Resolve] +%s XP (%s), multiplier x%s", tostring(granted), tostring(kind), tostring(mult)))
     sendTo(player, "ResolveXP", { amount = granted, kind = kind,
         level = WTAGarou.ResolveLevelOf and WTAGarou.ResolveLevelOf(player) or 0 })
     return granted
@@ -700,6 +712,7 @@ function WTAGarou.DepletedCheck(p, d, now)
         d.rage = 0
         d.pendingForm, d.pendingFrom, d.pendingCost = base, d.form, 0
         d.pendingForced = true
+        d.cursedEarlyShift = nil
         d.pendingExpiresAt = now + math.ceil(seconds) + 5
         print("[WTAGarou][Rage] " .. tostring(d.form) .. " depleted; channelling back to "
             .. base .. (d.cursedActive and " (cursed)" or ""))
@@ -1771,6 +1784,8 @@ local function handleClientCommand(module, command, player, args)
             if d.crinosCountdownAt and not d.pendingForced then
                 print("[WTAGarou][Cursed] form chosen during the countdown; forcing " .. target .. " now")
                 forceCrinosShift(player, d, getTimestamp())
+                -- Next update: shifting early, by choice, during the timer earns the full Garou amount.
+                d.cursedEarlyShift = true
             end
             return
         end

@@ -546,6 +546,13 @@ function WTAGarou.Debug.handle(argstring)
     end
     if cmd == "audio" then
         -- Next update: log-only sound audit. The Java side prints the counted table to the console.
+        -- Dec 2 night: off by default; "/garou audio on" or "/garou audio off" switches it for this session.
+        local sw = string.lower(args[2] or "")
+        if (sw == "on" or sw == "off") and WTAGarouJava and WTAGarouJava.setSoundAudit then
+            pcall(WTAGarouJava.setSoundAudit, sw == "on")
+            say("sound audit " .. sw)
+            return true
+        end
         if WTAGarouJava and WTAGarouJava.soundAuditReport then
             pcall(WTAGarouJava.soundAuditReport)
             say(WTAGarouJava.soundAuditStatus and WTAGarouJava.soundAuditStatus() or "sound audit printed to the console")

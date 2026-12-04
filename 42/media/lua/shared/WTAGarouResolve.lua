@@ -22,6 +22,7 @@
 
 WTAGarou = WTAGarou or {}
 require "WTAGarouDefinitions"
+pcall(require, "WTAGarouPerkNames")
 WTAGarou.Resolve = WTAGarou.Resolve or {}
 local R = WTAGarou.Resolve
 
@@ -74,6 +75,8 @@ WTAGarou.ResolveLevelOf = function(player) return R.levelOf(player) end
 -- XP
 -- ---------------------------------------------------------------------------
 local function addXpTo(player, perk, amount)
+    -- Dec 2 night: the level-up halo reads the stored skill name when the XP lands; repair it first.
+    if WTAGarou.PerkNames and WTAGarou.PerkNames.ensure then pcall(WTAGarou.PerkNames.ensure, R.PERK or "WTAGarou_Resolve") end
     -- 0.5.0 playtest: plain addXp/AddXP apply the trait XP-boost table, and a
     -- skill with no starting boost (Resolve) learns at 25%: +3 showed as 0.75
     -- (3 + 5 + 3 read 2.75 in the skills panel). Resolve awards are exact, so
@@ -99,6 +102,11 @@ end
 -- amount actually granted (0 when the perk is missing or the level is capped).
 function R.grant(player, amount, why)
     amount = tonumber(amount) or 0
+    -- Next update: the sandbox "Resolve XP multiplier" scales every award here, so the amount the
+    -- server sends the client (CLIENT_APPLIES_XP) is already scaled.
+    if WTAGarou.Settings and WTAGarou.Settings.ResolveXpMultiplier then
+        amount = amount * WTAGarou.Settings.ResolveXpMultiplier()
+    end
     if not player or amount <= 0 then return 0 end
     local perk = R.perk()
     if not perk then

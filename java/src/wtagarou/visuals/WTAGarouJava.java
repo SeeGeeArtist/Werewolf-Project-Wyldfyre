@@ -102,6 +102,12 @@ public final class WTAGarouJava {
     public static void setAuditForm(Object character, String form) { SoundAudit.setForm(character, form); }
     /** Next update: log-only; a mod sound played at a world spot (see SoundAudit.recordWorld). */
     public static void auditWorldSound(String sound) { SoundAudit.recordWorld(sound); }
+    /** Dec 2 night: debug-log switches from WTAGarou.Diagnostics (all off unless the table says on). */
+    public static void setDiagnostics(boolean soundAudit, boolean perf) {
+        SoundAudit.setEnabled(soundAudit);
+        WolfRuntime.perfLog = perf;
+    }
+    public static void setSoundAudit(boolean on) { SoundAudit.setEnabled(on); }
     public static String soundAuditReport() { return SoundAudit.printReport(true); }
     public static String soundAuditStatus() { return SoundAudit.status(); }
     /** Beast-form pain gate shared with the Lua pain bark: true = may play now. */

@@ -14,6 +14,9 @@ import java.util.WeakHashMap;
  * not know whose name it is, so renderlast's enter/exit records the character
  * and getNameCoords' exit moves coord.y up by that character's lift (screen
  * pixels at zoom 1), divided by the zoom the method was given.
+ * The channel / action progress bar is placed by its own method
+ * (ActionProgressBar.updateScreenPos), so a second patch (adjustBar) lifts it by
+ * the same amount.
  * Lua sets the lift per form (WTAGarouJava.setHaloLift). Reflection only;
  * a missing field leaves the vanilla position.
  */
@@ -44,6 +47,39 @@ public final class HaloLiftRuntime {
         if (lift <= 0f) return y;
         float z = (Float.isFinite(zoom) && zoom > 0.01f) ? zoom : 1f;
         return y - lift / z;
+    }
+
+    private static volatile boolean barFailed, barLogged;
+
+    /** The action progress bar: raise it by the player's lift after the vanilla placement. */
+    public static void adjustBar(Object bar, int playerIndex) {
+        if (bar == null || barFailed) return;
+        try {
+            Object player = null;
+            Object[] all = (Object[]) Class.forName("zombie.characters.IsoPlayer").getField("players").get(null);
+            if (playerIndex >= 0 && playerIndex < all.length) player = all[playerIndex];
+            if (liftOf(player) <= 0f) return;
+            Object core = Class.forName("zombie.core.Core").getMethod("getInstance").invoke(null);
+            Object zoom = core.getClass().getMethod("getZoom", int.class).invoke(core, playerIndex);
+            adjustBar(bar, player, zoom instanceof Number ? ((Number) zoom).floatValue() : 1f);
+        } catch (Throwable t) {
+            barFailed = true;
+            System.out.println("[WTAGarou][HaloLift] cannot move the action bar: " + t);
+        }
+    }
+
+    /** Testable core: bar needs getY() and setY(double) (UIElement). */
+    static void adjustBar(Object bar, Object player, float zoom) throws ReflectiveOperationException {
+        float lift = liftOf(player);
+        if (lift <= 0f) return;
+        Object y = bar.getClass().getMethod("getY").invoke(bar);
+        if (!(y instanceof Number)) return;
+        float newY = lifted(((Number) y).floatValue(), lift, zoom);
+        bar.getClass().getMethod("setY", double.class).invoke(bar, (double) newY);
+        if (!barLogged) {
+            barLogged = true;
+            System.out.println("[WTAGarou][HaloLift] raising the action bar over a big form by " + lift + " px");
+        }
     }
 
     public static void adjust(float zoom, Object coord) {

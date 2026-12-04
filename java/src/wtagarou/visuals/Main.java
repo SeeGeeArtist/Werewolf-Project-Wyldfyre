@@ -57,6 +57,7 @@ public final class Main {
         "zombie.iso.IsoGridSquare",
         "zombie.iso.IsoMovingObject",
         "zombie.seating.SeatingManager",
+        "zombie.ui.ActionProgressBar",
         "zombie.ui.UIDebugConsole",
         "zombie.vehicles.BaseVehicle",
     };

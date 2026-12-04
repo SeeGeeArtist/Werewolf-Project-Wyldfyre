@@ -2599,3 +2599,14 @@ Regression checklist:
 - Cheat dream in a car: sleep starts, character leaves the car on teleport, car undamaged.
 - After a dream: log line "livingZombiesNear=" should be 0.
 - Glabro and Crinos: halo text clears the head; Homid unchanged.
+
+### Dec 3: confirmed-only branch (feature/savage-confirmed)
+- Made from 29375d7f (the last commit before the new wolf animations) plus only the items listed here. The user chose these on Dec 3. Nothing here has been run in game by me.
+- Debug-log switches: `WTAGarou.Diagnostics` (SOUND_AUDIT, PERF, both off) in `WTAGarouDefinitions.lua`, pushed to Java by `Visual.refresh`; `/garou audio on` and `off`. Java: `SoundAudit.enabled` starts false, `WolfRuntime.perfLog`, `WTAGarouJava.setDiagnostics` and `setSoundAudit`.
+- Level-up halo name: `WTAGarou.PerkNames.ensure` repairs the stored Resolve name right before each XP award (`WTAGarouResolve.lua`) and logs the name on each Resolve level-up.
+- Resolve XP multiplier: sandbox option `WTAGarou.ResolveXpMultiplier` (0 to 10, default 1) scales every Resolve XP award in `WTAGarou.Resolve.grant`. The `+N XP` line prints the multiplier. The value is read from the save's sandbox settings, so an existing save keeps the value it was made with.
+- Cursed shift XP: a completed cursed shift pays the Garou amounts (SHIFT 3, CRINOS_SHIFT 5, 60 s cooldown), x1.5 when the form is chosen during the forced-shift timer. Resist amounts and Garou rules are unchanged. The Resolve notice shows fractions.
+- Halo and channel bar: `HALO_LIFT` Crinos 84 to 76 (Glabro 32). The channel progress bar gets the same form lift through a Java patch (`HaloLiftBarPatch`, `HaloLiftRuntime.adjustBar`, `ActionProgressBar.updateScreenPos`). This part is Java, not Lua.
+- Needs `tools/sign_jar.bat` (Java rebuilt).
+- Left out on purpose: all gait, speed, trait and animation changes, Frenzy Dream blackout, tooltip wrap, silver coat and barricade changes, savage changes.
+- Regression checklist: no `[SoundAudit]` or `[Perf]` lines by default; `/garou audio on` brings the audit back; level-up halo reads "+1 Resolve"; multiplier 1 gives resist 3 or 8, shift 3, Crinos shift 5; a new world with the multiplier at 2 doubles them; cursed forced shift pays 3 (5 into Crinos); early shift pays 4.5 (7.5); Garou voluntary shifts unchanged; Crinos halo text and channel bar sit higher over Crinos and Glabro and are unchanged on other forms; wolves, voices, Frenzy Dream and silver doors behave as at 29375d7f.

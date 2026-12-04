@@ -670,6 +670,14 @@ WTAGarou.Harness = {
 WTAGarou.EnableHarnessVisual = true
 WTAGarou.HarnessAttachment = "WTAGarou_Harness"
 WTAGarou.HarnessItem = "WTAGarou.WolfHarnessVisual"
+-- Dec 2 night: debug-log switches. The old diagnostics for problems that are solved are OFF so the
+-- console stays readable (the sound audit alone printed hundreds of lines, sometimes dozens in
+-- one frame). Set one to true and use Reload defs to bring it back. These only print; none of them
+-- changes the game.
+WTAGarou.Diagnostics = {
+    SOUND_AUDIT = false, -- [SoundAudit]: which sounds each character plays (stray human sounds in beast forms: solved)
+    PERF        = false, -- [Perf]: a counter line every 5 seconds while a wolf is active
+}
 WTAGarou.WolfGait = {
     -- Wolf walk/jog/sprint clips play this many times SLOWER than the
     -- stride-matched clock (1.0 = feet never slide, 2.0 = half speed). The
@@ -984,9 +992,9 @@ function WTAGarou.FurInsulation(form)
 end
 
 -- Next update: screen pixels (zoom 1) the halo text, username and action bar
--- are raised over a big form's head. Estimates from the model scale
+-- (and the channel progress bar) are raised over a big form's head. Estimates from the model scale
 -- (about 128 px per unit of extra height); tune after an in-game look.
-WTAGarou.HALO_LIFT = { Glabro = 32, Crinos = 84 }
+WTAGarou.HALO_LIFT = { Glabro = 32, Crinos = 76 }
 function WTAGarou.HaloLift(form)
     return tonumber(WTAGarou.HALO_LIFT[form]) or 0
 end
@@ -1281,6 +1289,13 @@ WTAGarou.Resolve = {
         SHIFT = 3,                -- completed voluntary shift, any form
         CRINOS_SHIFT = 5,         -- completed voluntary shift INTO Crinos
         SHIFT_COOLDOWN_S = 60,    -- one shift reward per minute; forced shifts and cancels give nothing
+        -- Next update: a CURSED werewolf is always shifted by the curse (at 100 Rage, or back at 0
+        -- Rage). Each completed one earns the same SHIFT / CRINOS_SHIFT amount as a Garou's
+        -- voluntary shift, under the same SHIFT_COOLDOWN_S. If it chooses its form while the
+        -- forced-shift timer is running (the shift starts early) the amount is multiplied by
+        -- CURSED_EARLY_SHIFT_MULT (SHIFT 3 -> 4.5, CRINOS_SHIFT 5 -> 7.5, still under the RESIST
+        -- bonus of 8). Resisting pays as before. A Garou's forced shifts still pay nothing.
+        CURSED_EARLY_SHIFT_MULT = 1.5,
     },
     -- The server grants XP (addXp / XP:AddXP). Flip if a hosted playtest
     -- shows the client never receiving it: the server then only notifies and
@@ -1846,6 +1861,12 @@ function WTAGarou.Settings.AllowPact()
 end
 function WTAGarou.Settings.AllowWaterCurse()
     return WTAGarou.Settings.AllowCursed() and sandboxValue("AllowLycanthropyWater") ~= false
+end
+-- Next update: multiplies every Resolve XP award (sandbox "Resolve XP multiplier", default 1).
+function WTAGarou.Settings.ResolveXpMultiplier()
+    local v = tonumber(sandboxValue("ResolveXpMultiplier"))
+    if v == nil or v ~= v then v = 1 end
+    return math.max(0, math.min(10, v))
 end
 function WTAGarou.Settings.BiteChance()
     local v = tonumber(sandboxValue("LycanthropyBiteChance"))

@@ -66,6 +66,16 @@ option WTAGarou.AllowLycanthropyWater
     translation = WTAGarou_AllowLycanthropyWater,
 }
 
+option WTAGarou.ResolveXpMultiplier
+{
+    type = double,
+    min = 0,
+    max = 10,
+    default = 1.0,
+    page = WTAGarou,
+    translation = WTAGarou_ResolveXpMultiplier,
+}
+
 option WTAGarou.SavageEnabled
 {
     type = boolean,

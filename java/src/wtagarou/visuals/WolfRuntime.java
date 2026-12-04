@@ -320,7 +320,10 @@ public final class WolfRuntime {
     }
 
     /** Perf window: counts per ~5 s while any wolf is registered. */
+    /** Off by default since Dec 2 night (WTAGarou.Diagnostics.PERF). */
+    public static volatile boolean perfLog = false;
     public static void perfFrame(Object animationPlayer) {
+        if (!perfLog) return;
         long now = System.nanoTime();
         long start = perfWindowStart;
         if (start == 0) { perfWindowStart = now; perfBuiltAtWindowStart = WolfPlayerClips.built; return; }
