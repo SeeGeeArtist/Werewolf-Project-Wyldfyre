@@ -1,0 +1,123 @@
+/*
+    WTAGarou - Werewolf fangs, fang earrings and the trophy necklace (feature/savage-werewolf)
+
+    Next update. Not tested in game. If the console reports a script error for any of the
+    names below, this file is where to look.
+
+    Fangs (Lupus, Hispo, Crinos): a savage corpse gives one, from "Take fang" or from
+    butchering (lua/shared/WTAGarouSavage.lua, S.FANGS). They are the material for the two
+    pieces of jewellery below.
+
+    Fang Earrings: a cosmetic worn on the ears slot (base:ears), like the vanilla earrings.
+
+    Werewolf Trophy Necklace: worn on the necklace slot AND a small container. It takes only
+    werewolf ears and fangs (AcceptItemFunction.WTAGarouTrophy in lua/shared/WTAGarouTrophy.lua).
+    Same idea as a key ring, but worn.
+
+    Worn looks: 42/media/clothing/clothingItems/WTAGarou_*.xml. They point at the vanilla
+    tooth-necklace and boar-tusk-earring meshes and use our own textures
+    (textures/WTAGarou_TrophyNecklace.png and textures/WTAGarou_FangEarring.png), so no vanilla
+    model or texture is copied. Icons are textures/Item_WTAGarou*.png (tools/build_trophy_art.py).
+
+    The three fangs sit on the vanilla boar tusk model at three sizes. The necklace on the ground
+    uses the vanilla tooth necklace model as it is.
+*/
+
+module Base
+{
+    model WTAGarou_FangLupus
+    {
+        mesh = WorldItems/BoarTusk,
+        scale = 0.07,
+    }
+
+    model WTAGarou_FangHispo
+    {
+        mesh = WorldItems/BoarTusk,
+        scale = 0.09,
+    }
+
+    model WTAGarou_FangCrinos
+    {
+        mesh = WorldItems/BoarTusk,
+        scale = 0.115,
+    }
+
+    /* Same mesh as the vanilla boar tusk earring on the ground, our texture. */
+    model WTAGarou_FangEarring_Ground
+    {
+        mesh = WorldItems/Earrings_BoarTusk,
+        texture = WTAGarou_FangEarring,
+        scale = 0.1,
+    }
+}
+
+module WTAGarou
+{
+    imports { Base }
+
+    item LupusFang
+    {
+        DisplayName = Lupus Fang,
+        DisplayCategory = Material,
+        ItemType = base:normal,
+        Weight = 0.05,
+        Icon = WTAGarouFangLupus,
+        StaticModel = WTAGarou_FangLupus,
+        WorldStaticModel = WTAGarou_FangLupus,
+    }
+
+    item HispoFang
+    {
+        DisplayName = Hispo Fang,
+        DisplayCategory = Material,
+        ItemType = base:normal,
+        Weight = 0.05,
+        Icon = WTAGarouFangHispo,
+        StaticModel = WTAGarou_FangHispo,
+        WorldStaticModel = WTAGarou_FangHispo,
+    }
+
+    item CrinosFang
+    {
+        DisplayName = Crinos Fang,
+        DisplayCategory = Material,
+        ItemType = base:normal,
+        Weight = 0.05,
+        Icon = WTAGarouFangCrinos,
+        StaticModel = WTAGarou_FangCrinos,
+        WorldStaticModel = WTAGarou_FangCrinos,
+    }
+
+    item FangEarrings
+    {
+        DisplayName = Werewolf Fang Earrings,
+        DisplayCategory = Accessory,
+        ItemType = base:clothing,
+        Weight = 0.1,
+        Icon = WTAGarouFangEarrings,
+        BodyLocation = base:ears,
+        ClothingItem = WTAGarou_FangEarrings,
+        Cosmetic = true,
+        WorldStaticModel = WTAGarou_FangEarring_Ground,
+        Tags = base:ignorezombiedensity,
+    }
+
+    item TrophyNecklace
+    {
+        DisplayName = Werewolf Trophy Necklace,
+        DisplayCategory = Accessory,
+        ItemType = base:container,
+        Weight = 0.1,
+        Icon = WTAGarouTrophyNecklace,
+        BodyLocation = base:necklace,
+        CanBeEquipped = base:necklace,
+        CanHaveHoles = false,
+        Capacity = 1,
+        WeightReduction = 90,
+        AcceptItemFunction = AcceptItemFunction.WTAGarouTrophy,
+        ClothingItem = WTAGarou_TrophyNecklace,
+        WorldStaticModel = Necklace_Teeth,
+        Tags = base:ignorezombiedensity,
+    }
+}

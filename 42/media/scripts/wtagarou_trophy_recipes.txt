@@ -1,0 +1,54 @@
+/*
+    WTAGarou - recipes for the fang earrings and the trophy necklace (Next update, not tested in game)
+
+    Same shape as the vanilla bird skull earrings and animal skull necklace recipes
+    (Making animation, Tailoring skill). The fang slot lists the three fang items by name
+    instead of using an item tag: a custom tag in a recipe input was fatal on a hosted server
+    once before (see silver_recipes.txt), so none is used here.
+    Any mix of forms works. Silver is not involved anywhere, on purpose: a werewolf
+    would burn wearing it.
+*/
+
+module WTAGarou
+{
+    imports { Base }
+
+    craftRecipe WTAGarou_MakeFangEarrings
+    {
+        time = 200,
+        timedAction = Making,
+        Tags = AnySurfaceCraft,
+        xpAward = Tailoring:9,
+        SkillRequired = Tailoring:1,
+        category = Tailoring,
+        inputs
+        {
+            item 1 tags[base:pliers] mode:keep flags[Prop1],
+            item 2 [WTAGarou.LupusFang;WTAGarou.HispoFang;WTAGarou.CrinosFang] flags[Prop2],
+            item 1 [Base.Wire],
+        }
+        outputs
+        {
+            item 1 WTAGarou.FangEarrings,
+        }
+    }
+
+    craftRecipe WTAGarou_MakeTrophyNecklace
+    {
+        time = 150,
+        timedAction = Making,
+        Tags = AnySurfaceCraft,
+        xpAward = Tailoring:9,
+        SkillRequired = Tailoring:1,
+        category = Tailoring,
+        inputs
+        {
+            item 1 [WTAGarou.LupusFang;WTAGarou.HispoFang;WTAGarou.CrinosFang] flags[Prop2],
+            item 1 [Base.Twine;Base.Thread_Sinew;Base.LeatherStrips;Base.DentalFloss] flags[Prop1],
+        }
+        outputs
+        {
+            item 1 WTAGarou.TrophyNecklace,
+        }
+    }
+}

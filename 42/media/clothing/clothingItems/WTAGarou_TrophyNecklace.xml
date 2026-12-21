@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<clothingItem>
+	<m_GUID>99fc0c01-ce65-48ef-a8b3-dce2f2f6767f</m_GUID>
+	<m_MaleModel>media\models_X\Skinned\Clothes\M_Necklace_Teeth.x</m_MaleModel>
+	<m_FemaleModel>media\models_X\Skinned\Clothes\F_Necklace_Teeth.x</m_FemaleModel>
+	<m_AltMaleModel></m_AltMaleModel>
+	<m_AltFemaleModel></m_AltFemaleModel>
+	<m_Static>false</m_Static>
+	<m_AllowRandomHue>false</m_AllowRandomHue>
+	<m_AllowRandomTint>false</m_AllowRandomTint>
+	<m_AttachBone></m_AttachBone>
+	<textureChoices>WTAGarou_TrophyNecklace</textureChoices>
+</clothingItem>

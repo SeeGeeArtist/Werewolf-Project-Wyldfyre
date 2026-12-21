@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Next update: the head-down eating pose for quadruped (Hispo, Lupus) forms
+     while they butcher a corpse or take an ear or fang. WTAGarouButcherAction
+     sets the action name "WTAGarouFeed" only when the character is a quadruped
+     form; every other form keeps the vanilla Loot node.
+     Bob_IdleEating1Hand is a vanilla human clip. Its name contains "eat", which
+     WolfRuntime.clipFor maps to the authored Wolf_eat clip, so the human clip
+     itself is never visible on a wolf. Same arrangement as the howl node. -->
+<animNode>
+    <m_Name>WTAGarouFeed</m_Name>
+    <m_AnimName>Bob_IdleEating1Hand</m_AnimName>
+    <m_Looped>true</m_Looped>
+    <m_BlendTime>0.40</m_BlendTime>
+    <m_BlendOutTime>0.25</m_BlendOutTime>
+    <m_SpeedScale>0.80</m_SpeedScale>
+    <m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+    <m_useDeferredMovement>false</m_useDeferredMovement>
+    <m_Conditions>
+        <m_Name>PerformingAction</m_Name>
+        <m_Type>STRING</m_Type>
+        <m_StringValue>WTAGarouFeed</m_StringValue>
+    </m_Conditions>
+    <m_SubStateBoneWeights><boneName>Dummy01</boneName></m_SubStateBoneWeights>
+    <m_SubStateBoneWeights><boneName>Translation_Data</boneName></m_SubStateBoneWeights>
+</animNode>

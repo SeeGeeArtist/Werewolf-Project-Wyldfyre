@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<fileGuidTable>
+	<files>
+		<path>media/clothing/clothingItems/WTAGarou_TrophyNecklace.xml</path>
+		<guid>99fc0c01-ce65-48ef-a8b3-dce2f2f6767f</guid>
+	</files>
+	<files>
+		<path>media/clothing/clothingItems/WTAGarou_FangEarrings.xml</path>
+		<guid>7e7ca272-0896-4d4e-8ef7-c18213a4a645</guid>
+	</files>
+</fileGuidTable>
