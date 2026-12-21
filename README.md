@@ -9,12 +9,15 @@ silver weapons, scattered silver, silver smoke).
 
 This repository holds the files of the Workshop mod, published as one
 snapshot commit per release (tagged `vX.Y.Z`). Each snapshot message names
-the SHA-256 of the shipped Java supplement.
+the SHA-256 of the shipped Java supplement so you can rebuild it and compare.
 
 ## Layout
 
 - `42/` - the Build 42 mod tree (`mod.info`, Lua, scripts, UI, the Java jar).
 - `common/` - models, animations, sounds, textures.
+- `java/` - source of `WTAGarouVisuals.jar` (a ZombieBuddy module: per-form
+  models, climb and combat timing). `cd java && bash build.sh` rebuilds it.
+  Take whatever helps for your own shapeshifting or custom-model mod.
 - `LICENSE` and `LICENSE.assets.md` - the licences.
 
 ## Requirements
@@ -47,7 +50,7 @@ version x.y.z`).
 ## Licence
 
 The code of Werewolf: Project Wyldfyre (everything under `42/media/lua`, `42/media/scripts`
-and the Java module `WTAGarouVisuals.jar`)
+and `java/`)
 is free software under the GNU General Public License v3.0 or later; see
 `LICENSE`. You may run, study, change and redistribute it, and any version
 you distribute must stay under the GPL with its source available.
